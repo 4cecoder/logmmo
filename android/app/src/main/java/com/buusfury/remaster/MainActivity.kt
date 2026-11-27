@@ -1,0 +1,566 @@
+package com.buusfury.remaster
+
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.os.Bundle
+import android.view.HapticFeedbackConstants
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.buusfury.remaster.ui.AccentAmber
+import com.buusfury.remaster.ui.BuusFuryTheme
+import com.buusfury.remaster.ui.DeepTwilight
+import com.buusfury.remaster.ui.KiCyan
+import com.buusfury.remaster.ui.SaiyanGold
+import kotlin.math.PI
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+class MainActivity : ComponentActivity() {
+    private val viewModel: LauncherViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
+        setContent {
+            BuusFuryTheme {
+                val state by viewModel.uiState.collectAsStateWithLifecycle()
+                val pickObb = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                    if (uri != null) viewModel.importObbUri(uri)
+                }
+                val pickSave = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                    if (uri != null) viewModel.importSaveUri(uri)
+                }
+
+                GamifiedLauncherScreen(
+                    state = state,
+                    onImportObb = { pickObb.launch(arrayOf("*/*")) },
+                    onImportSave = { pickSave.launch(arrayOf("*/*")) },
+                    onRefresh = { viewModel.refresh() },
+                    onPlay = {
+                        startActivity(Intent(this, GameActivity::class.java))
+                    },
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun GamifiedLauncherScreen(
+    state: LauncherUiState,
+    onImportObb: () -> Unit,
+    onImportSave: () -> Unit,
+    onRefresh: () -> Unit,
+    onPlay: () -> Unit,
+) {
+    val view = LocalView.current
+    var showDataSheet by remember { mutableStateOf(false) }
+
+    val heroBitmap = remember(state.heroArtPath) {
+        state.heroArtPath?.let { path ->
+            runCatching { BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull()
+        }
+    }
+
+    val infinite = rememberInfiniteTransition(label = "launcherAnim")
+    val kenBurnsScale by infinite.animateFloat(
+        initialValue = 1.0f,
+        targetValue = 1.07f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(14000, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "kenBurns",
+    )
+    val particlePhase by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(7500, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "particles",
+    )
+    val ctaGlow by infinite.animateFloat(
+        initialValue = 0.55f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "ctaGlow",
+    )
+    val shimmerPos by infinite.animateFloat(
+        initialValue = -0.4f,
+        targetValue = 1.4f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "shimmer",
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DeepTwilight),
+    ) {
+        // 1. Full-bleed animated HD Dragon Ball Z hero backdrop
+        if (heroBitmap != null) {
+            Image(
+                bitmap = heroBitmap,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .scale(kenBurnsScale),
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(Color(0xFF1F3478), DeepTwilight, Color(0xFF040712)),
+                            radius = 1200f,
+                        ),
+                    ),
+            )
+        }
+
+        // 2. Cinematic twilight vignette scrim for razor-sharp title & CTA readability
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color(0xCC060A18),
+                        0.32f to Color(0x55080E24),
+                        0.68f to Color(0xAA070B1C),
+                        1.0f to Color(0xF2050814),
+                    ),
+                ),
+        )
+
+        // 3. Live 60 FPS rising Ki Aura embers
+        KiAuraParticles(
+            phase = particlePhase,
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        // 4. Subtle top-right Data & Saves gear icon (hides all OBB/save management until needed)
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .displayCutoutPadding()
+                .padding(top = 12.dp, end = 16.dp)
+                .size(42.dp)
+                .clip(CircleShape)
+                .background(Color(0x880B1228))
+                .border(1.dp, Color(0x44FFFFFF), CircleShape)
+                .clickable {
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    showDataSheet = true
+                },
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Tune,
+                contentDescription = "Data & Saves",
+                tint = SaiyanGold,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+
+        // 5. Pure Game Title Lockup + Super Saiyan Primary CTA
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 28.dp, vertical = 32.dp),
+        ) {
+            // Top Hero Title Lockup
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(top = 42.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0x99121B3A))
+                        .border(1.dp, SaiyanGold.copy(alpha = 0.7f), RoundedCornerShape(50))
+                        .padding(horizontal = 14.dp, vertical = 5.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Star,
+                        contentDescription = null,
+                        tint = SaiyanGold,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = "DRAGON BALL Z",
+                        color = SaiyanGold,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 2.4.sp,
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.Star,
+                        contentDescription = null,
+                        tint = SaiyanGold,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+
+                Spacer(Modifier.height(14.dp))
+
+                Text(
+                    text = "BUU'S FURY",
+                    textAlign = TextAlign.Center,
+                    style = TextStyle(
+                        color = Color.White,
+                        fontSize = 44.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 2.sp,
+                        shadow = Shadow(
+                            color = Color(0xCC000000),
+                            offset = Offset(0f, 6f),
+                            blurRadius = 18f,
+                        ),
+                    ),
+                )
+
+                Spacer(Modifier.height(4.dp))
+
+                Text(
+                    text = "HD REMASTER",
+                    color = KiCyan,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 4.sp,
+                )
+            }
+
+            // Bottom Action Zone (Pure PLAY / CONTINUE when ready; clean setup only when needed)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier
+                    .widthIn(max = 420.dp)
+                    .fillMaxWidth()
+                    .padding(bottom = 16.dp),
+            ) {
+                state.errorText?.let { err ->
+                    Text(
+                        text = err,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+
+                when {
+                    state.extracting -> {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(Color(0xBB0B1228))
+                                .border(1.dp, SaiyanGold.copy(alpha = 0.5f), RoundedCornerShape(20.dp))
+                                .padding(20.dp),
+                        ) {
+                            Text(
+                                text = "POWERING UP... ${(state.progress * 100).roundToInt()}%",
+                                color = SaiyanGold,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 1.6.sp,
+                                fontSize = 13.sp,
+                            )
+                            LinearProgressIndicator(
+                                progress = { state.progress },
+                                color = SaiyanGold,
+                                trackColor = Color(0xFF1F2D5C),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp)
+                                    .clip(RoundedCornerShape(4.dp)),
+                            )
+                        }
+                    }
+
+                    state.assetsReady -> {
+                        SuperSaiyanPlayButton(
+                            label = if (state.saveExists) "CONTINUE" else "PLAY",
+                            glowAlpha = ctaGlow,
+                            shimmerPos = shimmerPos,
+                            onClick = {
+                                view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                                onPlay()
+                            },
+                        )
+                    }
+
+                    else -> {
+                        SuperSaiyanPlayButton(
+                            label = "LOCATE GAME DATA",
+                            glowAlpha = ctaGlow,
+                            shimmerPos = shimmerPos,
+                            onClick = {
+                                view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                                onImportObb()
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        // 6. Hidden-until-needed Data & Save Management Sheet
+        if (showDataSheet) {
+            ModalBottomSheet(
+                onDismissRequest = { showDataSheet = false },
+                containerColor = Color(0xFF0E1630),
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 24.dp, vertical = 12.dp),
+                ) {
+                    Text(
+                        text = "Game Data & Saves",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = SaiyanGold,
+                        fontWeight = FontWeight.Bold,
+                    )
+
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Data Pack (.obb)", color = Color(0xFFB8C8E8))
+                        Text(
+                            text = if (state.assetsReady) "Loaded (${state.obbSizeMb} MB)" else "Not Installed",
+                            color = if (state.assetsReady) Color(0xFF56F090) else AccentAmber,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Save File (save.eep)", color = Color(0xFFB8C8E8))
+                        Text(
+                            text = if (state.saveExists) state.saveUpdatedLabel else "Fresh Save",
+                            color = KiCyan,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+
+                    HorizontalDivider(color = Color(0x33FFFFFF))
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                showDataSheet = false
+                                onImportObb()
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Import .obb")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                showDataSheet = false
+                                onImportSave()
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Import Save")
+                        }
+                    }
+
+                    TextButton(
+                        onClick = {
+                            showDataSheet = false
+                            onRefresh()
+                        },
+                        modifier = Modifier.align(Alignment.End),
+                    ) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Re-verify Assets")
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SuperSaiyanPlayButton(
+    label: String,
+    glowAlpha: Float,
+    shimmerPos: Float,
+    onClick: () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.96f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessHigh, dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "playScale",
+    )
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(62.dp)
+            .scale(scale)
+            .clip(RoundedCornerShape(31.dp))
+            .background(
+                Brush.horizontalGradient(
+                    colors = listOf(Color(0xFFE09218), SaiyanGold, Color(0xFFFFE47A), SaiyanGold, Color(0xFFD98612)),
+                ),
+            )
+            .border(
+                width = 2.dp,
+                color = Color(0xFFFFF3B0).copy(alpha = glowAlpha),
+                shape = RoundedCornerShape(31.dp),
+            )
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            ),
+    ) {
+        // Sweeping specular energy shimmer
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val sx = size.width * shimmerPos
+            drawRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color.White.copy(alpha = 0.32f),
+                        Color.Transparent,
+                    ),
+                    start = Offset(sx - 80f, 0f),
+                    end = Offset(sx + 80f, size.height),
+                ),
+            )
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.PlayArrow,
+                contentDescription = null,
+                tint = Color(0xFF1E1300),
+                modifier = Modifier.size(28.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = label,
+                color = Color(0xFF1E1300),
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 2.4.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun KiAuraParticles(
+    phase: Float,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val count = 24
+        for (i in 0 until count) {
+            val seed = i * 0.6180339f
+            val baseX = ((seed * 3.7f) % 1f) * size.width
+            val progress = (phase + (seed * 1.9f) % 1f) % 1f
+            val y = size.height * (1.05f - progress * 1.15f)
+            val drift = sin((progress * 2f * PI + i).toDouble()).toFloat() * 22f
+            val x = baseX + drift
+            val alpha = sin(progress * PI).toFloat().coerceIn(0f, 1f) * 0.65f
+            val radius = (2.5f + (i % 4) * 1.6f)
+            val color = if (i % 3 == 0) KiCyan else SaiyanGold
+
+            drawCircle(
+                color = color.copy(alpha = alpha * 0.35f),
+                radius = radius * 2.8f,
+                center = Offset(x, y),
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = alpha * 0.85f),
+                radius = radius * 0.7f,
+                center = Offset(x, y),
+            )
+        }
+    }
+}

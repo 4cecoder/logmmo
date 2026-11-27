@@ -1,0 +1,11 @@
+<resources>
+    <style name="Theme.BuusFury" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0A0F22</item>
+        <item name="android:statusBarColor">#0A0F22</item>
+        <item name="android:navigationBarColor">#0A0F22</item>
+    </style>
+
+    <style name="Theme.BuusFury.Fullscreen" parent="Theme.BuusFury">
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+</resources>

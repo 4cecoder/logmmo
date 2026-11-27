@@ -1,0 +1,18 @@
+[package]
+name = "buus-android-jni"
+description = "Thin JNI bridge exposing the headless Buu's Fury simulation engine to Android Kotlin/Compose"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "buus_android"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+bevy.workspace = true
+buus-formats.workspace = true
+buus-fury-pc = { path = "../game" }
+jni = "0.21"
+
+[target.'cfg(target_os = "android")'.dependencies]
+bevy = { workspace = true, features = ["android-native-activity"] }
