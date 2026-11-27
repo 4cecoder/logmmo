@@ -1,0 +1,12 @@
+{
+  "format": "instant-transmission-1",
+  "rule": "docs/re/player-actions.md, \"Instant Transmission\"; costs[index] is paid for the index-th matched target",
+  "cost_table": {
+    "address": "0x0871e0a4",
+    "costs": [
+      40,
+      80,
+      480
+    ]
+  }
+}

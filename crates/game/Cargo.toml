@@ -1,0 +1,45 @@
+[package]
+name = "buus-fury-pc"
+description = "The Bevy app for the Buu's Fury port"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+bevy.workspace = true
+buus-formats.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[features]
+# Development viewers that read emulator captures or the ROM. Never part of the shipped game.
+dev-tools = []
+# Split dynamic linking for Bevy so Bevy compiles once into the global cache and gameplay relinks in ~2s.
+dev-fast = ["bevy/dynamic_linking"]
+
+[[bin]]
+name = "capture-viewer"
+required-features = ["dev-tools"]
+
+[[bin]]
+name = "verify-captured-gameplay"
+required-features = ["dev-tools"]
+
+[[bin]]
+name = "frame-dump"
+required-features = ["dev-tools"]
+
+[[bin]]
+name = "collision-dump"
+required-features = ["dev-tools"]
+
+[[bin]]
+name = "story-harness"
+required-features = ["dev-tools"]
+
+[[bin]]
+name = "talk-walkers"
+required-features = ["dev-tools"]
+
+[[bin]]
+name = "state-trace"
+required-features = ["dev-tools"]
