@@ -3,11 +3,23 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { Bug, Compass, Download, GitBranch, Home, Map, Menu, Terminal, X } from "lucide-react";
+import {
+  Bug,
+  Compass,
+  Download,
+  Gamepad2,
+  GitBranch,
+  Home,
+  Map,
+  Menu,
+  Terminal,
+  X,
+} from "lucide-react";
 import { ByorModal, ReportBugModal } from "./Modals";
 
 const NAV_ITEMS = [
   { href: "/", label: "Home", icon: Home },
+  { href: "/play/", label: "Play (WASM)", icon: Gamepad2 },
   { href: "/download/", label: "Download", icon: Download },
   { href: "/setup/", label: "BYOR & Co-Op", icon: Compass },
   { href: "/roadmap/", label: "Roadmap", icon: Map },
@@ -27,20 +39,21 @@ export function Navbar() {
 
   return (
     <>
-      <nav className="sticky top-0 z-40 border-b border-slate-800/80 bg-slate-950/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-2.5 2xl:max-w-7xl">
-          <Link href="/" className="flex shrink-0 items-center gap-2.5">
+      <nav className="sticky top-0 z-40 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5 2xl:max-w-7xl">
+          <Link href="/" className="flex shrink-0 items-center gap-2.5 whitespace-nowrap">
             <img
               src="/logmmo/icon_512.png"
               alt="LogMMO"
-              className="h-9 w-9 rounded-lg border border-amber-400/40"
+              className="h-9 w-9 shrink-0 rounded-lg border border-amber-400/40"
             />
             <span className="text-lg font-black tracking-tight text-white">
               Log<span className="text-amber-400">MMO</span>
             </span>
           </Link>
 
-          <div className="hidden items-center gap-1 md:flex">
+          {/* Desktop nav links only at lg (>=1024px) so 768-1023px never crowds or wraps */}
+          <div className="hidden items-center gap-1 lg:flex">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const active = isActive(item.href);
@@ -48,41 +61,33 @@ export function Navbar() {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold transition ${
+                  className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-bold transition ${
                     active
                       ? "bg-amber-400/15 text-amber-300 ring-1 ring-amber-400/40"
                       : "text-slate-300 hover:bg-slate-800/70 hover:text-white"
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5" />
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
                   {item.label}
                 </Link>
               );
             })}
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={() => setByorOpen(true)}
-              className="hidden min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-bold text-slate-200 hover:border-amber-400/50 sm:inline-flex"
+              className="hidden min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-bold text-slate-200 hover:border-amber-400/50 sm:inline-flex"
             >
-              <Terminal className="h-3.5 w-3.5 text-amber-400" />
+              <Terminal className="h-3.5 w-3.5 shrink-0 text-amber-400" />
               BYOR
-            </button>
-            <button
-              type="button"
-              onClick={() => setBugOpen(true)}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-xs font-bold text-rose-300 hover:bg-rose-500/20 sm:px-3"
-            >
-              <Bug className="h-3.5 w-3.5" />
-              <span className="hidden xs:inline sm:inline">Report</span>
             </button>
             <a
               href="https://github.com/4cecoder/logmmo"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-200 hover:border-amber-400/50 hover:text-amber-300"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-200 hover:border-amber-400/50 hover:text-amber-300"
               aria-label="GitHub Repository"
             >
               <GitBranch className="h-4 w-4" />
@@ -90,7 +95,7 @@ export function Navbar() {
             <button
               type="button"
               onClick={() => setMenuOpen((v) => !v)}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-200 hover:border-amber-400/50 md:hidden"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-200 hover:border-amber-400/50 lg:hidden"
               aria-label="Toggle navigation menu"
               aria-expanded={menuOpen}
             >
@@ -99,10 +104,10 @@ export function Navbar() {
           </div>
         </div>
 
-        {/* Mobile Slide-Down Drawer */}
+        {/* Tablet & Mobile Slide-Down Drawer (< 1024px) */}
         {menuOpen && (
-          <div className="border-t border-slate-800/80 bg-slate-950/95 px-4 pb-4 pt-2 md:hidden">
-            <div className="grid grid-cols-1 gap-1.5">
+          <div className="border-t border-slate-800/80 bg-slate-950/95 px-4 pb-4 pt-2 lg:hidden">
+            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 const active = isActive(item.href);
@@ -111,41 +116,41 @@ export function Navbar() {
                     key={item.href}
                     href={item.href}
                     onClick={() => setMenuOpen(false)}
-                    className={`flex min-h-[44px] items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-bold transition ${
+                    className={`flex min-h-[44px] items-center gap-3 whitespace-nowrap rounded-xl px-3.5 py-2.5 text-sm font-bold transition ${
                       active
                         ? "bg-amber-400/15 text-amber-300 ring-1 ring-amber-400/40"
                         : "text-slate-200 hover:bg-slate-800/80"
                     }`}
                   >
-                    <Icon className="h-4 w-4" />
+                    <Icon className="h-4 w-4 shrink-0" />
                     {item.label}
                   </Link>
                 );
               })}
-              <div className="mt-2 grid grid-cols-2 gap-2 border-t border-slate-800 pt-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    setByorOpen(true);
-                  }}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-3 text-xs font-bold text-slate-100"
-                >
-                  <Terminal className="h-4 w-4 text-amber-400" />
-                  BYOR Wizard
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    setBugOpen(true);
-                  }}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 text-xs font-bold text-rose-200"
-                >
-                  <Bug className="h-4 w-4" />
-                  Report Issue
-                </button>
-              </div>
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-800 pt-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setByorOpen(true);
+                }}
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-slate-700 bg-slate-900 px-3 text-xs font-bold text-slate-100"
+              >
+                <Terminal className="h-4 w-4 text-amber-400" />
+                BYOR Wizard
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setBugOpen(true);
+                }}
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 text-xs font-bold text-rose-200"
+              >
+                <Bug className="h-4 w-4" />
+                Report Issue
+              </button>
             </div>
           </div>
         )}
