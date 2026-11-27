@@ -10,6 +10,7 @@ pub mod arm;
 pub mod behaviour;
 pub mod byor_extract;
 pub mod bytecode;
+pub mod carver;
 pub mod choice;
 pub mod collision_bitmap;
 pub mod combat;
