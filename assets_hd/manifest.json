@@ -1,0 +1,246 @@
+{
+  "version": 1,
+  "scale_factor": 8,
+  "gba_base_size": [
+    80,
+    16
+  ],
+  "chassis": {
+    "frame": "chassis/hud_chassis.png",
+    "backing": "chassis/hud_chassis_backing.png",
+    "size": [
+      640,
+      128
+    ],
+    "technique_slot_rect": [
+      16,
+      16,
+      136,
+      64
+    ],
+    "hp_bar_rect": [
+      264,
+      24,
+      352,
+      24
+    ],
+    "ki_bar_rect": [
+      240,
+      56,
+      352,
+      24
+    ],
+    "exp_bar_rect": [
+      24,
+      104,
+      568,
+      10
+    ]
+  },
+  "bars": {
+    "hp_fill": "bars/bar_hp_fill.png",
+    "ki_fill_emerald": "bars/bar_ki_fill_emerald.png",
+    "ki_fill_cyan": "bars/bar_ki_fill_cyan.png",
+    "ki_fill_ssj_gold": "bars/bar_ki_fill_ssj_gold.png",
+    "exp_fill": "bars/bar_exp_fill.png",
+    "exp_fill_gold": "bars/bar_exp_fill_gold.png",
+    "skew_deg": -45.0,
+    "enemy_frame": "bars/enemy_bar_frame.png",
+    "enemy_fill": "bars/enemy_bar_fill.png",
+    "enemy_columns": 53
+  },
+  "widgets": {
+    "stat_badge_frames": [
+      "widgets/hud_stat_badge_0.png",
+      "widgets/hud_stat_badge_1.png"
+    ],
+    "zenie_coin": "widgets/hud_zenie_coin.png",
+    "name_pill_9slice": "widgets/hud_name_pill_9slice.png"
+  },
+  "portraits": {
+    "bezel_normal": "portraits/portrait_bezel_normal.png",
+    "bezel_ssj_glow": "portraits/portrait_bezel_ssj_glow.png",
+    "bg_speedlines": "portraits/portrait_bg_speedlines.png",
+    "inner_octagon_rect": [
+      24,
+      24,
+      208,
+      208
+    ],
+    "hd_dir": "../portraits/hd"
+  },
+  "techniques": {
+    "slot_frame": "techniques/tech_slot_frame.png",
+    "android_orb_ring": "techniques/tech_orb_ring_android.png",
+    "icon_size": [
+      128,
+      128
+    ],
+    "icons": [
+      {
+        "id": 0,
+        "slug": "none_0",
+        "a": "techniques/tech_00_none_0_a.png",
+        "b": "techniques/tech_00_none_0_b.png"
+      },
+      {
+        "id": 1,
+        "slug": "banshee_blast",
+        "a": "techniques/tech_01_banshee_blast_a.png",
+        "b": "techniques/tech_01_banshee_blast_b.png"
+      },
+      {
+        "id": 2,
+        "slug": "big_bang",
+        "a": "techniques/tech_02_big_bang_a.png",
+        "b": "techniques/tech_02_big_bang_b.png"
+      },
+      {
+        "id": 3,
+        "slug": "big_bang_kamehameha",
+        "a": "techniques/tech_03_big_bang_kamehameha_a.png",
+        "b": "techniques/tech_03_big_bang_kamehameha_b.png"
+      },
+      {
+        "id": 4,
+        "slug": "burning_attack",
+        "a": "techniques/tech_04_burning_attack_a.png",
+        "b": "techniques/tech_04_burning_attack_b.png"
+      },
+      {
+        "id": 5,
+        "slug": "dragon_fist_explosion",
+        "a": "techniques/tech_05_dragon_fist_explosion_a.png",
+        "b": "techniques/tech_05_dragon_fist_explosion_b.png"
+      },
+      {
+        "id": 6,
+        "slug": "electric_kamehameha",
+        "a": "techniques/tech_06_electric_kamehameha_a.png",
+        "b": "techniques/tech_06_electric_kamehameha_b.png"
+      },
+      {
+        "id": 7,
+        "slug": "energy_blast",
+        "a": "techniques/tech_07_energy_blast_a.png",
+        "b": "techniques/tech_07_energy_blast_b.png"
+      },
+      {
+        "id": 8,
+        "slug": "energy_punch",
+        "a": "techniques/tech_08_energy_punch_a.png",
+        "b": "techniques/tech_08_energy_punch_b.png"
+      },
+      {
+        "id": 9,
+        "slug": "energy_sword",
+        "a": "techniques/tech_09_energy_sword_a.png",
+        "b": "techniques/tech_09_energy_sword_b.png"
+      },
+      {
+        "id": 10,
+        "slug": "final_flash",
+        "a": "techniques/tech_10_final_flash_a.png",
+        "b": "techniques/tech_10_final_flash_b.png"
+      },
+      {
+        "id": 11,
+        "slug": "flame_kamehameha",
+        "a": "techniques/tech_11_flame_kamehameha_a.png",
+        "b": "techniques/tech_11_flame_kamehameha_b.png"
+      },
+      {
+        "id": 12,
+        "slug": "fusion_dance",
+        "a": "techniques/tech_12_fusion_dance_a.png",
+        "b": "techniques/tech_12_fusion_dance_b.png"
+      },
+      {
+        "id": 13,
+        "slug": "super_kamikaze_ghost_attack",
+        "a": "techniques/tech_13_super_kamikaze_ghost_attack_a.png",
+        "b": "techniques/tech_13_super_kamikaze_ghost_attack_b.png"
+      },
+      {
+        "id": 14,
+        "slug": "instant_transmission",
+        "a": "techniques/tech_14_instant_transmission_a.png",
+        "b": "techniques/tech_14_instant_transmission_b.png"
+      },
+      {
+        "id": 15,
+        "slug": "kamehameha",
+        "a": "techniques/tech_15_kamehameha_a.png",
+        "b": "techniques/tech_15_kamehameha_b.png"
+      },
+      {
+        "id": 16,
+        "slug": "kamekameha",
+        "a": "techniques/tech_16_kamekameha_a.png",
+        "b": "techniques/tech_16_kamekameha_b.png"
+      },
+      {
+        "id": 17,
+        "slug": "masenkoha",
+        "a": "techniques/tech_17_masenkoha_a.png",
+        "b": "techniques/tech_17_masenkoha_b.png"
+      },
+      {
+        "id": 18,
+        "slug": "saiyaman",
+        "a": "techniques/tech_18_saiyaman_a.png",
+        "b": "techniques/tech_18_saiyaman_b.png"
+      },
+      {
+        "id": 19,
+        "slug": "saiyaman",
+        "a": "techniques/tech_19_saiyaman_a.png",
+        "b": "techniques/tech_19_saiyaman_b.png"
+      },
+      {
+        "id": 20,
+        "slug": "super_saiyan",
+        "a": "techniques/tech_20_super_saiyan_a.png",
+        "b": "techniques/tech_20_super_saiyan_b.png"
+      },
+      {
+        "id": 21,
+        "slug": "super_saiyan",
+        "a": "techniques/tech_21_super_saiyan_a.png",
+        "b": "techniques/tech_21_super_saiyan_b.png"
+      },
+      {
+        "id": 22,
+        "slug": "super_saiyan_3",
+        "a": "techniques/tech_22_super_saiyan_3_a.png",
+        "b": "techniques/tech_22_super_saiyan_3_b.png"
+      },
+      {
+        "id": 23,
+        "slug": "ultra_volleyball_attack",
+        "a": "techniques/tech_23_ultra_volleyball_attack_a.png",
+        "b": "techniques/tech_23_ultra_volleyball_attack_b.png"
+      }
+    ]
+  },
+  "scouter": {
+    "bezel_9slice": "scouter/scouter_bezel_9slice.png",
+    "scanline_tile": "scouter/scouter_scanline_tile.png",
+    "visor_corners": "scouter/scouter_visor_corners.png",
+    "reticle_idle": "scouter/scouter_reticle_idle.png",
+    "reticle_locked": "scouter/scouter_reticle_locked.png",
+    "info_card_frame": "scouter/scouter_info_card_frame.png",
+    "room_tiles": "scouter/scouter_room_tiles.png",
+    "shoulder_l": "scouter/btn_shoulder_l.png",
+    "shoulder_r": "scouter/btn_shoulder_r.png",
+    "btn_a": "scouter/btn_gba_a.png",
+    "btn_b": "scouter/btn_gba_b.png",
+    "btn_dpad_down": "scouter/btn_gba_dpad_down.png",
+    "pill_active": "scouter/btn_pill_active.png",
+    "pill_inactive": "scouter/btn_pill_inactive.png"
+  },
+  "radar": {
+    "bezel": "radar/dragon_radar_bezel.png",
+    "blips": "radar/dragon_radar_blips.png"
+  }
+}

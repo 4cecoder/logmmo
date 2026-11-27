@@ -1,0 +1,31 @@
+[workspace]
+members = ["crates/formats", "crates/tools", "crates/game", "crates/android-jni"]
+# Plain `cargo build` / `cargo test` stay off Bevy. Build the game with `-p buus-fury-pc`, and
+# check everything with `--workspace`.
+default-members = ["crates/formats", "crates/tools"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0-alpha.1"
+edition = "2024"
+
+[workspace.dependencies]
+bevy = { version = "0.19", default-features = false, features = ["2d", "bevy_audio", "wav"] }
+buus-formats = { path = "crates/formats" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Small debug builds that link fast: opt-level 1 for our workspace crates (5-10x faster pixel loops),
+# while keeping all external dependencies (including cached bevy_dylib) at opt-level 0 / debug = false.
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+split-debuginfo = "unpacked"
+
+[profile.dev.package."*"]
+opt-level = 0
+debug = false
+
+# The music player renders songs at startup; optimise the pure crate even in dev builds.
+[profile.dev.package.buus-formats]
+opt-level = 2

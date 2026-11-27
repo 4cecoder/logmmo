@@ -1,0 +1,33 @@
+# Rust & Build Artifacts
+/target/
+/dist/
+/buus-fury-pc
+/buus-sim
+/buus-viewer
+/tools/gba_oracle.bin
+
+# BYOR Policy: NEVER commit GBA ROMs, saves, or ROM-extracted assets
+/assets/
+*.gba
+*.sav
+*.eep
+*.obb
+
+# Android Build & Compiled Native Libraries
+/android/.gradle/
+/android/app/build/
+/android/build/
+/android/local.properties
+/android/keystore.properties
+/android/app/src/main/jniLibs/
+*.jks
+*.keystore
+
+# QA & Local Temp Files
+/qa_bugs/shots/
+/qa_bugs/saves/
+__pycache__/
+*.pyc
+.DS_Store
+*.swp
+*.log
