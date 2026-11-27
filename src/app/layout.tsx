@@ -1,7 +1,29 @@
 import type { Metadata, Viewport } from "next";
+import { Chakra_Petch, JetBrains_Mono, Space_Grotesk } from "next/font/google";
 import Link from "next/link";
 import { Navbar } from "@/components/Navbar";
 import "./globals.css";
+
+const displayFont = Chakra_Petch({
+  subsets: ["latin"],
+  weight: ["600", "700"],
+  variable: "--font-display",
+  display: "swap",
+});
+
+const sansFont = Space_Grotesk({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-sans",
+  display: "swap",
+});
+
+const monoFont = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["400", "600", "700"],
+  variable: "--font-mono",
+  display: "swap",
+});
 
 export const viewport: Viewport = {
   themeColor: "#f59e0b",
@@ -50,8 +72,11 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <body className="antialiased selection:bg-amber-400 selection:text-slate-950">
+    <html
+      lang="en"
+      className={`${displayFont.variable} ${sansFont.variable} ${monoFont.variable}`}
+    >
+      <body className="font-sans antialiased selection:bg-amber-400 selection:text-slate-950">
         <Navbar />
         {children}
         <footer className="mt-16 border-t border-slate-800/80 bg-slate-950/60 py-8">

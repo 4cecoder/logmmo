@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+@theme inline {
+  --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-display), var(--font-sans), sans-serif;
+  --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
 :root {
   color-scheme: dark;
 }
@@ -10,9 +16,24 @@ body {
 }
 
 body {
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
   background: radial-gradient(circle at top center, #172554 0%, #090d1a 52%, #04070f 100%);
   color: #f8fafc;
   min-height: 100dvh;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display), var(--font-sans), sans-serif;
+  letter-spacing: -0.015em;
+}
+
+code,
+pre,
+kbd,
+.font-mono {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
 .no-scrollbar::-webkit-scrollbar {
