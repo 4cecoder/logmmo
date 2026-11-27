@@ -1,0 +1,53 @@
+name: LogMMO CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+  LOGMMO_DISABLE_UPDATE_CHECK: "1"
+
+jobs:
+  byor-hygiene:
+    name: BYOR Hygiene Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify zero ROMs or extracted ROM assets in repo
+        run: |
+          if git ls-files | grep -iE '(^assets/|\.gba$|\.sav$|\.eep$|\.obb$)'; then
+            echo "ERROR: Copyrighted ROM or extracted asset detected in git tree!"
+            exit 1
+          fi
+          echo "BYOR hygiene check passed."
+
+  check-core:
+    name: Pure Rust Workspace Check (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check -p buus-formats -p buus-tools
+
+  check-macos:
+    name: macOS arm64 Build & Updater Tests
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check -p buus-fury-pc --bin buus-fury-pc
+      - run: cargo test -p buus-fury-pc --test updater
+      - run: cargo check -p buus-android-jni
+
+  check-windows:
+    name: Windows x86_64 Build Check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check -p buus-fury-pc --bin buus-fury-pc
