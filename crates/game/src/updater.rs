@@ -125,6 +125,10 @@ pub fn current_platform_key() -> &'static str {
     {
         "windows_x86_64"
     }
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    {
+        "linux_x86_64"
+    }
     #[cfg(all(target_os = "android", target_arch = "aarch64"))]
     {
         "android_arm64"
@@ -132,6 +136,7 @@ pub fn current_platform_key() -> &'static str {
     #[cfg(not(any(
         all(target_os = "macos", target_arch = "aarch64"),
         all(target_os = "windows", target_arch = "x86_64"),
+        all(target_os = "linux", target_arch = "x86_64"),
         all(target_os = "android", target_arch = "aarch64"),
     )))]
     {

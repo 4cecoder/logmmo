@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Cross-Platform 16:9 HD Remaster & Online Engine for Legacy of Goku / Buu's Fury</strong><br />
-  Play natively at 60 FPS on <strong>macOS</strong>, <strong>Windows</strong>, and <strong>Android</strong> with Co-Op, Retina HUD art, and built-in auto-updates.
+  Play natively at 60 FPS on <strong>macOS</strong>, <strong>Windows</strong>, <strong>Linux / Steam Deck</strong>, and <strong>Android</strong> with Co-Op, Retina HUD art, and built-in auto-updates.
 </p>
 
 <p align="center">
@@ -16,7 +16,7 @@
   <a href="https://github.com/4cecoder/logmmo/actions/workflows/ci.yml">
     <img src="https://img.shields.io/github/actions/workflow/status/4cecoder/logmmo/ci.yml?style=for-the-badge&label=CI" alt="CI Status" />
   </a>
-  <img src="https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Android-2563eb?style=for-the-badge" alt="Platforms" />
+  <img src="https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20Android-2563eb?style=for-the-badge" alt="Platforms" />
   <img src="https://img.shields.io/badge/Engine-Pure%20Rust%20%2B%20Bevy-ea580c?style=for-the-badge" alt="Rust + Bevy" />
 </p>
 
@@ -38,6 +38,7 @@
 | --- | --- | --- |
 | **macOS (Apple Silicon)** | [`LogMMO-macOS-arm64.dmg`](https://github.com/4cecoder/logmmo/releases/latest/download/LogMMO-macOS-arm64.dmg) | Drag `LogMMO.app` to Applications. First launch: right-click -> Open. |
 | **Windows (64-bit)** | [`LogMMO-Windows-x86_64.zip`](https://github.com/4cecoder/logmmo/releases/latest/download/LogMMO-Windows-x86_64.zip) | Extract and run `LogMMO.exe`. |
+| **Linux (x86_64 / Steam Deck)** | [`LogMMO-Linux-x86_64.tar.gz`](https://github.com/4cecoder/logmmo/releases/latest/download/LogMMO-Linux-x86_64.tar.gz) | Extract and run `./logmmo`. Works on Ubuntu, Arch, Fedora, SteamOS. |
 | **Android (arm64-v8a)** | [`LogMMO-Android-arm64.apk`](https://github.com/4cecoder/logmmo/releases/latest/download/LogMMO-Android-arm64.apk) | Enable "Install unknown apps" to sideload. Full touch + gamepad support. |
 
 ### Bring Your Own ROM (BYOR)

@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LogMMO | 16:9 HD 60 FPS Remaster &amp; Online Co-Op Engine</title>
+  <meta name="description" content="Play Legacy of Goku / Buu's Fury natively at 60 FPS in 16:9 HD on macOS, Windows, Linux / Steam Deck, and Android with Co-Op, Retina HUD, and Auto-Updates (BYOR)." />
+  <meta name="theme-color" content="#f59e0b" />
+
+  <!-- Open Graph / Discord / Facebook -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="LogMMO" />
+  <meta property="og:url" content="https://4cecoder.github.io/logmmo/" />
+  <meta property="og:title" content="LogMMO: 16:9 HD 60 FPS Remaster &amp; Online Engine" />
+  <meta property="og:description" content="Native Rust + Bevy crossplay client for macOS, Windows, Linux / Steam Deck, and Android with Co-Op, Retina HUD art, and one-click auto-updates." />
+  <meta property="og:image" content="https://4cecoder.github.io/logmmo/social_preview_1280x640.png" />
+  <meta property="og:image:width" content="1280" />
+  <meta property="og:image:height" content="640" />
+
+  <!-- X / Twitter Large Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="LogMMO: 16:9 HD 60 FPS Remaster &amp; Online Engine" />
+  <meta name="twitter:description" content="Play Legacy of Goku / Buu's Fury in 16:9 HD at 60 FPS across macOS, Windows, Linux / Steam Deck, and Android (BYOR)." />
+  <meta name="twitter:image" content="https://4cecoder.github.io/logmmo/social_preview_1280x640.png" />
+
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top, #172554 0%, #090d1a 60%, #05070f 100%);
+      color: #f8fafc;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .card {
+      max-width: 880px;
+      width: 100%;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+    }
+    .hero {
+      width: 100%;
+      display: block;
+      aspect-ratio: 2 / 1;
+      object-fit: cover;
+    }
+    .body { padding: 28px 32px 32px; }
+    h1 { margin: 0 0 8px; font-size: 2rem; letter-spacing: -0.02em; }
+    .sub { color: #cbd5e1; margin: 0 0 22px; line-height: 1.5; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .btn {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-decoration: none;
+      padding: 14px 16px;
+      border-radius: 12px;
+      background: linear-gradient(180deg, #f59e0b, #d97706);
+      color: #0b1120;
+      font-weight: 700;
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+    .btn:hover { transform: translateY(-2px); filter: brightness(1.08); }
+    .btn small { font-weight: 600; opacity: 0.85; font-size: 0.78rem; margin-top: 2px; }
+    .links { display: flex; gap: 16px; flex-wrap: wrap; font-size: 0.92rem; }
+    .links a { color: #fbbf24; text-decoration: none; font-weight: 600; }
+    .links a:hover { text-decoration: underline; }
+    .note { margin-top: 16px; font-size: 0.82rem; color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <img class="hero" src="social_preview_1280x640.png" alt="LogMMO 16:9 HD Remaster &amp; Online Engine" />
+    <div class="body">
+      <h1>LogMMO <span id="ver" style="color:#fbbf24;font-size:1.1rem;font-weight:700;"></span></h1>
+      <p class="sub">
+        Native Rust + Bevy 16:9 HD 60 FPS remaster and online co-op engine for Legacy of Goku / Buu's Fury.
+        Cross-platform builds with built-in GitHub Releases auto-updating.
+      </p>
+      <div class="grid">
+        <a id="dl-mac" class="btn" href="https://github.com/4cecoder/logmmo/releases/latest/download/LogMMO-macOS-arm64.dmg">
+          macOS (Apple Silicon)<small>.dmg</small>
+        </a>
+        <a id="dl-win" class="btn" href="https://github.com/4cecoder/logmmo/releases/latest/download/LogMMO-Windows-x86_64.zip">
+          Windows 64-bit<small>.zip</small>
+        </a>
+        <a id="dl-lin" class="btn" href="https://github.com/4cecoder/logmmo/releases/latest/download/LogMMO-Linux-x86_64.tar.gz">
+          Linux / Steam Deck<small>.tar.gz</small>
+        </a>
+        <a id="dl-and" class="btn" href="https://github.com/4cecoder/logmmo/releases/latest/download/LogMMO-Android-arm64.apk">
+          Android arm64<small>.apk</small>
+        </a>
+      </div>
+      <div class="links">
+        <a href="https://github.com/4cecoder/logmmo">GitHub Repository</a>
+        <a href="https://github.com/4cecoder/logmmo/releases/latest">Release Notes &amp; SHA-256</a>
+      </div>
+      <p class="note">Bring Your Own ROM (BYOR): zero copyrighted game files are distributed.</p>
+    </div>
+  </main>
+  <script>
+    fetch("https://github.com/4cecoder/logmmo/releases/latest/download/latest.json")
+      .then(r => r.ok ? r.json() : null)
+      .then(data => {
+        if (!data || !data.version) return;
+        document.getElementById("ver").textContent = "v" + data.version;
+      })
+      .catch(() => {});
+  </script>
+</body>
+</html>

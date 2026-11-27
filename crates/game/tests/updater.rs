@@ -27,6 +27,11 @@ fn evaluate_manifest_picks_platform_artifact_when_newer() {
                 "url": "https://github.com/4cecoder/logmmo/releases/download/v0.1.0-alpha.2/LogMMO-Windows-x86_64.zip",
                 "sha256": "cafebabe",
                 "size_bytes": 5678
+            },
+            "linux_x86_64": {
+                "url": "https://github.com/4cecoder/logmmo/releases/download/v0.1.0-alpha.2/LogMMO-Linux-x86_64.tar.gz",
+                "sha256": "feedface",
+                "size_bytes": 9012
             }
         }
     }"#;
@@ -45,6 +50,14 @@ fn evaluate_manifest_picks_platform_artifact_when_newer() {
             version: "0.1.0-alpha.2".to_string(),
             download_url: "https://github.com/4cecoder/logmmo/releases/download/v0.1.0-alpha.2/LogMMO-Windows-x86_64.zip".to_string(),
             sha256: "cafebabe".to_string(),
+        }
+    );
+    assert_eq!(
+        evaluate_manifest(&manifest, "0.1.0-alpha.1", "linux_x86_64"),
+        UpdateStatus::Available {
+            version: "0.1.0-alpha.2".to_string(),
+            download_url: "https://github.com/4cecoder/logmmo/releases/download/v0.1.0-alpha.2/LogMMO-Linux-x86_64.tar.gz".to_string(),
+            sha256: "feedface".to_string(),
         }
     );
     assert_eq!(

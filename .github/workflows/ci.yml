@@ -24,13 +24,19 @@ jobs:
           echo "BYOR hygiene check passed."
 
   check-core:
-    name: Pure Rust Workspace Check (Linux)
+    name: Linux x86_64 Build & Updater Tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Install Linux Bevy system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libudev-dev pkg-config libx11-dev libwayland-dev libxkbcommon-dev
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo check -p buus-formats -p buus-tools
+      - run: cargo check -p buus-fury-pc --bin buus-fury-pc
+      - run: cargo test -p buus-fury-pc --test updater
 
   check-macos:
     name: macOS arm64 Build & Updater Tests

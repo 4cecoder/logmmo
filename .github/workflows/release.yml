@@ -1,4 +1,4 @@
-name: LogMMO Release (macOS, Windows, Android)
+name: LogMMO Release (macOS, Windows, Linux, Android)
 
 on:
   push:
@@ -52,6 +52,26 @@ jobs:
             dist/LogMMO-Windows-x86_64.zip
             dist/LogMMO-Windows-x86_64.zip.sha256
 
+  build-linux:
+    name: Build Linux x86_64 (.tar.gz)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux Bevy system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libudev-dev pkg-config libx11-dev libwayland-dev libxkbcommon-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Package LogMMO Linux x86_64 tar.gz (BYOR)
+        run: bash scripts/package_linux.sh --byor
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-linux
+          path: |
+            dist/LogMMO-Linux-x86_64.tar.gz
+            dist/LogMMO-Linux-x86_64.tar.gz.sha256
+
   build-android:
     name: Build Android arm64-v8a (.apk)
     runs-on: ubuntu-latest
@@ -101,7 +121,7 @@ jobs:
 
   publish-release:
     name: Publish GitHub Release & latest.json
-    needs: [build-macos, build-windows, build-android]
+    needs: [build-macos, build-windows, build-linux, build-android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -126,6 +146,7 @@ jobs:
           mapping = {
               "macos_arm64": "LogMMO-macOS-arm64.dmg",
               "windows_x86_64": "LogMMO-Windows-x86_64.zip",
+              "linux_x86_64": "LogMMO-Linux-x86_64.tar.gz",
               "android_arm64": "LogMMO-Android-arm64.apk",
           }
 
@@ -149,7 +170,7 @@ jobs:
               "version": version,
               "tag": tag,
               "published_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-              "notes": f"LogMMO {tag} cross-platform BYOR release (macOS arm64, Windows x86_64, Android arm64-v8a).",
+              "notes": f"LogMMO {tag} cross-platform BYOR release (macOS arm64, Windows x86_64, Linux x86_64, Android arm64-v8a).",
               "platforms": platforms,
           }
           (root / "latest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
@@ -165,6 +186,7 @@ jobs:
           files: |
             release-artifacts/LogMMO-macOS-arm64.dmg
             release-artifacts/LogMMO-Windows-x86_64.zip
+            release-artifacts/LogMMO-Linux-x86_64.tar.gz
             release-artifacts/LogMMO-Android-arm64.apk
             release-artifacts/latest.json
             release-artifacts/SHA256SUMS.txt
