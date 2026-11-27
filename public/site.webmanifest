@@ -1,0 +1,16 @@
+{
+  "name": "LogMMO",
+  "short_name": "LogMMO",
+  "description": "16:9 HD 60 FPS Remaster & Online Co-Op Engine for Legacy of Goku / Buu's Fury",
+  "start_url": "/logmmo/",
+  "display": "standalone",
+  "background_color": "#04070f",
+  "theme_color": "#f59e0b",
+  "icons": [
+    {
+      "src": "/logmmo/icon_512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
