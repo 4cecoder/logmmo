@@ -8,6 +8,7 @@ pub mod area_music;
 pub mod area_spawns;
 pub mod arm;
 pub mod behaviour;
+pub mod byor_extract;
 pub mod bytecode;
 pub mod choice;
 pub mod collision_bitmap;

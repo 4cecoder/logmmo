@@ -37,6 +37,7 @@ jobs:
       - run: cargo check -p buus-formats -p buus-tools
       - run: cargo check -p buus-fury-pc --bin buus-fury-pc
       - run: cargo test -p buus-fury-pc --test updater
+      - run: cargo test -p buus-fury-pc --test launcher_byor
 
   check-macos:
     name: macOS arm64 Build & Updater Tests
@@ -47,6 +48,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo check -p buus-fury-pc --bin buus-fury-pc
       - run: cargo test -p buus-fury-pc --test updater
+      - run: cargo test -p buus-fury-pc --test launcher_byor
       - run: cargo check -p buus-android-jni
 
   check-windows:

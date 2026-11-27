@@ -26,6 +26,7 @@ pub mod gameplay;
 #[cfg(feature = "dev-tools")]
 pub mod headless;
 pub mod hot_reload;
+pub mod launcher_config;
 pub mod menu_screen;
 pub mod minigame_screen;
 pub mod net_coop;
