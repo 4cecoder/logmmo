@@ -1,0 +1,631 @@
+{
+  "format": "saga-starts-1",
+  "generator": "tools/saga_starts.py",
+  "base": "new-game",
+  "note": "Entries with a payload are the whole state object (hex). Other entries are the New Game state with the listed fields set.",
+  "sources": [
+    "assets/text/sequences.json",
+    "assets/text/strings.txt",
+    "crates/formats/src/pause_menu.rs",
+    "crates/game/tests/golden/new-game-post-opening-9000/start.bin"
+  ],
+  "sagas": [
+    {
+      "saga": 1,
+      "name": "Other World Saga",
+      "name_text": 602,
+      "card": {
+        "package": 38,
+        "chapter_text": 1450,
+        "chapter": "Chapter 1",
+        "title_text": 1451,
+        "title": "The Other World"
+      },
+      "map": [
+        1,
+        1,
+        1
+      ],
+      "position": [
+        144,
+        152
+      ],
+      "warp": null,
+      "flags": [],
+      "play_time": -829,
+      "header_flags": 2,
+      "payload": "0002000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c3fcffff0000000000000000000000000000000000000000000000000000000000000000640000000300000000000000ffffffff03070f0e0e0000000200870087005a005a00000000000000980800001b1b1a3200000000000000000000000000000000000000002c0000004d000000700000001b001b001a001a0032001010000100010000000100100040000000000200000000000000ffffffff04071406110000000a0055005500550055000000000000005e010000141d103400000000000000000000000000000000000000002c0000004d00000070000000000000000000000000000000000000000000000000000000000000000200000000000000ffffffff0407141008000000130024012401d500d500000000000000859d00002e301f3700000000000000000000000000000000000000002c0000004d00000070000000000000000000000000000000000000000000000000000000000000000200000000000000ffffffff040714040b0000001500880088005a005a00000000000000980800001e19193700000000000000000000000000000000000000002c0000004d00000070000000000000000000000000000000000000000000000000000000000000000200000000000000ffffffff0407140a020000001a004f014f01a500a500000000000000859d00002f202e2d00000000000000000000000000000000000000002c0000004d00000070000000000000000000000000000000000000000000000000000000000000000200000000000000ffffffff0407140d170000001f00ac00ac0058005800000000000000859d00002d151c2d00000000000000000000000000000000000000002c0000004d00000070000000000000000000000000000000000000000000000000000000000000000200000000000000ffffffff04071401090000002700ac00ac0058005800000000000000859d00002d151c2d00000000000000000000000000000000000000002c0000004d00000070000000000000000000000000000000000000000000000000000000000000000200000000000000ffffffff03070305000000002900ac00ac0058005800000000000000859d00002d151c2d00000000000000000000000000000000000000002c0000004d00000070000000000000000000000000000000000000000000000000000000000000000200000000000000ffffffff01070000000000002d003200320028002800000000000000000000001111102d00000000000000000000000000000000000000002c0000004d00000070000000000000000000000000000000000000000000000000000000000000000101010090009800",
+      "confidence": {
+        "map_and_position": "confirmed: the post-opening golden state at frame 9000",
+        "flags": "confirmed: the golden state has no story flag set",
+        "payload": "confirmed: the whole 0x8A8-byte state object at frame 9000"
+      }
+    },
+    {
+      "saga": 2,
+      "name": "Great Saiyaman Saga",
+      "name_text": 603,
+      "card": {
+        "package": 103,
+        "chapter_text": 1452,
+        "chapter": "Chapter 2",
+        "title_text": 1453,
+        "title": "Great Saiyaman"
+      },
+      "map": [
+        2,
+        1,
+        1
+      ],
+      "position": [
+        136,
+        112
+      ],
+      "warp": {
+        "package": 103,
+        "entry": 18,
+        "address": "0x0878290c",
+        "kind": "spawn"
+      },
+      "flags": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13
+      ],
+      "play_time": 0,
+      "header_flags": 0,
+      "payload": null,
+      "confidence": {
+        "map_and_position": "inferred: the leader spawn (accessor 119) after the card, in package 103 entry 18 (run headlessly from the saga flags; selector 0 of the spawn read as 1)",
+        "flags": "inferred: journal main-story flags below 15 (story order, goal texts), plus the save-name boundary flags (13,) (confirmed for the name script), plus the flags of earlier sagas [1, 2, 4, 5, 6, 7, 8, 9, 10, 11] (saga 1 settles to 1 to 9 and ends with 10 and 11; flag 14 is the saga 2 lunch)"
+      }
+    },
+    {
+      "saga": 3,
+      "name": "World Tournament Saga",
+      "name_text": 604,
+      "card": {
+        "package": 58,
+        "chapter_text": 1454,
+        "chapter": "Chapter 3",
+        "title_text": 1455,
+        "title": "World Tournament"
+      },
+      "map": [
+        1,
+        3,
+        1
+      ],
+      "position": [
+        120,
+        216
+      ],
+      "warp": {
+        "package": 58,
+        "entry": 0,
+        "address": "0x08780b3c",
+        "kind": "warp"
+      },
+      "flags": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        21,
+        25,
+        35,
+        43
+      ],
+      "play_time": 0,
+      "header_flags": 0,
+      "payload": null,
+      "confidence": {
+        "map_and_position": "inferred: the first literal warp from the card package chain (selector 0 read as 1)",
+        "flags": "inferred: journal main-story flags below 39 (story order, goal texts), plus the save-name boundary flags (13, 43) (confirmed for the name script), plus the flags of earlier sagas [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 14] (saga 1 settles to 1 to 9 and ends with 10 and 11; flag 14 is the saga 2 lunch)"
+      }
+    },
+    {
+      "saga": 4,
+      "name": "Babidi Saga",
+      "name_text": 605,
+      "card": {
+        "package": 314,
+        "chapter_text": 1456,
+        "chapter": "Chapter 4",
+        "title_text": 1457,
+        "title": "Babidi"
+      },
+      "map": [
+        8,
+        1,
+        1
+      ],
+      "position": [
+        192,
+        52
+      ],
+      "warp": {
+        "package": 314,
+        "entry": 0,
+        "address": "0x0878dbf8",
+        "kind": "spawn"
+      },
+      "flags": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        21,
+        25,
+        35,
+        39,
+        43,
+        54
+      ],
+      "play_time": 0,
+      "header_flags": 0,
+      "payload": null,
+      "confidence": {
+        "map_and_position": "inferred: the leader spawn (accessor 119) after the card, in package 314 entry 0 (run headlessly from the saga flags; selector 0 of the spawn read as 1)",
+        "flags": "inferred: journal main-story flags below 54 (story order, goal texts), plus the save-name boundary flags (13, 43, 54) (confirmed for the name script), plus the flags of earlier sagas [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 14] (saga 1 settles to 1 to 9 and ends with 10 and 11; flag 14 is the saga 2 lunch)"
+      }
+    },
+    {
+      "saga": 5,
+      "name": "Majin Vegeta Saga",
+      "name_text": 606,
+      "card": {
+        "package": 337,
+        "chapter_text": 1458,
+        "chapter": "Chapter 5",
+        "title_text": 1459,
+        "title": "Majin Vegeta"
+      },
+      "map": [
+        8,
+        70,
+        1
+      ],
+      "position": [
+        281,
+        261
+      ],
+      "warp": {
+        "package": 339,
+        "entry": 0,
+        "address": "0x0878f580",
+        "kind": "spawn"
+      },
+      "flags": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        21,
+        25,
+        35,
+        39,
+        43,
+        54,
+        55,
+        73
+      ],
+      "play_time": 0,
+      "header_flags": 0,
+      "payload": null,
+      "confidence": {
+        "map_and_position": "inferred: the leader spawn (accessor 119) after the card, in package 339 entry 0 (run headlessly from the saga flags; selector 0 of the spawn read as 1)",
+        "flags": "inferred: journal main-story flags below 76 (story order, goal texts), plus the save-name boundary flags (13, 43, 54, 73) (confirmed for the name script), plus the flags of earlier sagas [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 14] (saga 1 settles to 1 to 9 and ends with 10 and 11; flag 14 is the saga 2 lunch)"
+      }
+    },
+    {
+      "saga": 6,
+      "name": "Dragon Ball Saga",
+      "name_text": 607,
+      "card": {
+        "package": 345,
+        "chapter_text": 1460,
+        "chapter": "Chapter 6",
+        "title_text": 1461,
+        "title": "Dragon Ball"
+      },
+      "map": [
+        8,
+        1,
+        1
+      ],
+      "position": [
+        104,
+        136
+      ],
+      "warp": {
+        "package": 345,
+        "entry": 0,
+        "address": "0x08790b4c",
+        "kind": "warp"
+      },
+      "flags": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        21,
+        25,
+        35,
+        39,
+        43,
+        54,
+        55,
+        73,
+        76
+      ],
+      "play_time": 0,
+      "header_flags": 0,
+      "payload": null,
+      "confidence": {
+        "map_and_position": "inferred: the first literal warp from the card package chain (selector 0 read as 1)",
+        "flags": "inferred: journal main-story flags below 76 (story order, goal texts), plus the save-name boundary flags (13, 43, 54, 73, 76) (confirmed for the name script), plus the flags of earlier sagas [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 14] (saga 1 settles to 1 to 9 and ends with 10 and 11; flag 14 is the saga 2 lunch)"
+      }
+    },
+    {
+      "saga": 7,
+      "name": "Majin Buu Saga",
+      "name_text": 608,
+      "card": {
+        "package": 17,
+        "chapter_text": 1462,
+        "chapter": "Chapter 7",
+        "title_text": 1463,
+        "title": "Majin Buu"
+      },
+      "map": [
+        4,
+        20,
+        1
+      ],
+      "position": [
+        120,
+        176
+      ],
+      "warp": {
+        "package": 17,
+        "entry": 7,
+        "address": "0x0877d300",
+        "kind": "warp"
+      },
+      "flags": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        21,
+        25,
+        35,
+        39,
+        43,
+        54,
+        55,
+        73,
+        76,
+        119
+      ],
+      "play_time": 0,
+      "header_flags": 0,
+      "payload": null,
+      "confidence": {
+        "map_and_position": "inferred: the first literal warp from the card package chain (selector 0 read as 1)",
+        "flags": "inferred: journal main-story flags below 76 (story order, goal texts), plus the save-name boundary flags (13, 43, 54, 73, 76, 119) (confirmed for the name script), plus the flags of earlier sagas [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 14] (saga 1 settles to 1 to 9 and ends with 10 and 11; flag 14 is the saga 2 lunch)"
+      }
+    },
+    {
+      "saga": 8,
+      "name": "Janemba Saga",
+      "name_text": 609,
+      "card": {
+        "package": 152,
+        "chapter_text": 1464,
+        "chapter": "Chapter 8",
+        "title_text": 1465,
+        "title": "Janemba"
+      },
+      "map": [
+        3,
+        4,
+        1
+      ],
+      "position": [
+        152,
+        108
+      ],
+      "warp": {
+        "package": 152,
+        "entry": 0,
+        "address": "0x08784490",
+        "kind": "warp"
+      },
+      "flags": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        21,
+        25,
+        35,
+        39,
+        43,
+        54,
+        55,
+        73,
+        76,
+        119,
+        121
+      ],
+      "play_time": 0,
+      "header_flags": 0,
+      "payload": null,
+      "confidence": {
+        "map_and_position": "inferred: the first literal warp from the card package chain (selector 0 read as 1)",
+        "flags": "inferred: journal main-story flags below 121 (story order, goal texts), plus the save-name boundary flags (13, 43, 54, 73, 76, 119, 121) (confirmed for the name script), plus the flags of earlier sagas [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 14] (saga 1 settles to 1 to 9 and ends with 10 and 11; flag 14 is the saga 2 lunch)"
+      }
+    },
+    {
+      "saga": 9,
+      "name": "Super Buu Saga",
+      "name_text": 610,
+      "card": {
+        "package": 25,
+        "chapter_text": 1466,
+        "chapter": "Chapter 9",
+        "title_text": 1467,
+        "title": "Super Buu"
+      },
+      "map": [
+        1,
+        3,
+        1
+      ],
+      "position": [
+        232,
+        360
+      ],
+      "warp": null,
+      "flags": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        21,
+        25,
+        35,
+        39,
+        43,
+        54,
+        55,
+        73,
+        76,
+        119,
+        121,
+        125,
+        127
+      ],
+      "play_time": 0,
+      "header_flags": 0,
+      "payload": null,
+      "confidence": {
+        "map_and_position": "inferred: the box of the list E package zone (package 59, area (1, 3), list index 1) that runs the card; the chain returns there after the card (centre of the box)",
+        "flags": "inferred: journal main-story flags below 132 (story order, goal texts), plus the save-name boundary flags (13, 43, 54, 73, 76, 119, 121, 125) (confirmed for the name script), plus the flags of earlier sagas [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 14] (saga 1 settles to 1 to 9 and ends with 10 and 11; flag 14 is the saga 2 lunch)"
+      }
+    },
+    {
+      "saga": 10,
+      "name": "Fusion Saga",
+      "name_text": 611,
+      "card": {
+        "package": 473,
+        "chapter_text": 1468,
+        "chapter": "Chapter 10",
+        "title_text": 1469,
+        "title": "Fusion"
+      },
+      "map": null,
+      "position": null,
+      "warp": null,
+      "flags": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        21,
+        25,
+        35,
+        39,
+        43,
+        54,
+        55,
+        73,
+        76,
+        119,
+        121,
+        125,
+        127,
+        132,
+        133,
+        137
+      ],
+      "play_time": 0,
+      "header_flags": 0,
+      "payload": null,
+      "confidence": {
+        "map_and_position": "open: no literal warp in the card package chain, so no start map",
+        "flags": "inferred: journal main-story flags below 138 (story order, goal texts), plus the save-name boundary flags (13, 43, 54, 73, 76, 119, 121, 125, 137) (confirmed for the name script), plus the flags of earlier sagas [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 14] (saga 1 settles to 1 to 9 and ends with 10 and 11; flag 14 is the saga 2 lunch)"
+      }
+    },
+    {
+      "saga": 11,
+      "name": "Kid Buu Saga",
+      "name_text": 612,
+      "card": {
+        "package": 478,
+        "chapter_text": 1470,
+        "chapter": "Chapter 11",
+        "title_text": 1471,
+        "title": "Kid Buu"
+      },
+      "map": [
+        20,
+        8,
+        1
+      ],
+      "position": [
+        159,
+        136
+      ],
+      "warp": {
+        "package": 478,
+        "entry": 0,
+        "address": "0x08797fac",
+        "kind": "warp"
+      },
+      "flags": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        21,
+        25,
+        35,
+        39,
+        43,
+        54,
+        55,
+        73,
+        76,
+        119,
+        121,
+        125,
+        127,
+        132,
+        133,
+        137,
+        138,
+        147
+      ],
+      "play_time": 0,
+      "header_flags": 0,
+      "payload": null,
+      "confidence": {
+        "map_and_position": "inferred: the first literal warp from the card package chain (selector 0 read as 1)",
+        "flags": "inferred: journal main-story flags below 147 (story order, goal texts), plus the save-name boundary flags (13, 43, 54, 73, 76, 119, 121, 125, 137, 147) (confirmed for the name script), plus the flags of earlier sagas [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 14] (saga 1 settles to 1 to 9 and ends with 10 and 11; flag 14 is the saga 2 lunch)"
+      }
+    }
+  ]
+}

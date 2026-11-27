@@ -1,0 +1,9 @@
+[package]
+name = "buus-formats"
+description = "Game data formats and pure game logic for the Buu's Fury port; no Bevy"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
