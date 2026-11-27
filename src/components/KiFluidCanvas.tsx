@@ -334,8 +334,14 @@ export function KiFluidCanvas({ theme, onPowerLevelChange }: Props) {
         if (!context) return startCanvas2DFallback();
 
         const format = nav.gpu.getPreferredCanvasFormat();
-        canvas.width = Math.max(320, canvas.clientWidth || 960);
-        canvas.height = Math.max(180, canvas.clientHeight || 480);
+        const syncSize = () => {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          canvas.width = Math.max(320, Math.round((canvas.clientWidth || 960) * dpr));
+          canvas.height = Math.max(180, Math.round((canvas.clientHeight || 480) * dpr));
+        };
+        syncSize();
+        const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(syncSize) : null;
+        ro?.observe(canvas);
         context.configure({ device, format, alphaMode: "premultiplied" });
 
         const module = device.createShaderModule({ code: WGSL_SHADER });

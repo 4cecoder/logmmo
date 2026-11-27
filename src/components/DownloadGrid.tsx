@@ -105,7 +105,7 @@ export function DownloadGrid() {
         </span>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {PLATFORMS.map((p) => {
           const art = manifest?.platforms?.[p.key];
           const isPrimary = detected === p.key;
@@ -116,7 +116,7 @@ export function DownloadGrid() {
               key={p.key}
               className={`flex flex-col justify-between rounded-2xl border p-4 transition ${
                 isPrimary
-                  ? "border-amber-400 bg-amber-500/15 shadow-lg shadow-amber-500/10"
+                  ? "order-first border-amber-400 bg-amber-500/15 shadow-lg shadow-amber-500/10 lg:order-none"
                   : "border-slate-700/80 bg-slate-900/70 hover:border-amber-400/50"
               }`}
             >
@@ -135,7 +135,7 @@ export function DownloadGrid() {
               <div className="mt-4 space-y-2">
                 <a
                   href={href}
-                  className="block w-full rounded-xl bg-gradient-to-b from-amber-400 to-amber-600 px-3 py-2.5 text-center text-sm font-extrabold text-slate-950 transition hover:brightness-110"
+                  className="flex min-h-[44px] w-full items-center justify-center rounded-xl bg-gradient-to-b from-amber-400 to-amber-600 px-3 py-2.5 text-center text-sm font-extrabold text-slate-950 transition hover:brightness-110"
                 >
                   Download {p.ext} {sizeLabel ? `(${sizeLabel})` : ""}
                 </a>

@@ -67,7 +67,7 @@ export default function HomePage() {
   const [scanlines, setScanlines] = useState(false);
 
   return (
-    <main className="mx-auto max-w-6xl space-y-12 px-5 py-6 sm:py-10">
+    <main className="mx-auto max-w-6xl space-y-10 overflow-x-clip px-4 py-5 sm:space-y-12 sm:px-5 sm:py-10 2xl:max-w-7xl">
       {/* Interactive GBA Scouter & Aura Control Bar */}
       <NostalgiaBar
         powerLevel={powerLevel}
@@ -78,12 +78,12 @@ export default function HomePage() {
       />
 
       {/* Layered Cinematic Hero with WebGPU Navier-Stokes Ki Fluid */}
-      <section className="relative overflow-hidden rounded-3xl border border-amber-400/35 bg-slate-950/90 shadow-2xl">
+      <section className="relative overflow-hidden rounded-2xl border border-amber-400/35 bg-slate-950/90 shadow-2xl sm:rounded-3xl">
         <div className="relative">
           <img
             src="/logmmo/social_preview_1280x640.png"
             alt="LogMMO 16:9 HD 60 FPS Remaster & Online Engine"
-            className="aspect-[2/1] w-full object-cover"
+            className="min-h-[210px] w-full object-cover object-center sm:aspect-[2/1]"
           />
           <KiFluidCanvas theme={auraTheme} onPowerLevelChange={setPowerLevel} />
           {scanlines && (
@@ -96,47 +96,49 @@ export default function HomePage() {
             />
           )}
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/35 to-transparent" />
-          <div className="absolute left-5 top-5 inline-flex items-center gap-2 rounded-full border border-amber-400/50 bg-slate-950/80 px-3.5 py-1 text-xs font-bold text-amber-300 backdrop-blur">
-            <Gamepad2 className="h-3.5 w-3.5" />
-            Pure Rust Native Engine • Zero Emulator Wrapper
+          <div className="absolute left-3 top-3 inline-flex max-w-[calc(100%-1.5rem)] items-center gap-1.5 rounded-full border border-amber-400/50 bg-slate-950/85 px-3 py-1 text-[11px] font-bold text-amber-300 backdrop-blur sm:left-5 sm:top-5 sm:px-3.5 sm:text-xs">
+            <Gamepad2 className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">Pure Rust Native Engine • Zero Emulator Wrapper</span>
           </div>
         </div>
 
-        <div className="relative -mt-12 space-y-6 p-6 sm:p-10">
-          <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="relative mt-0 space-y-6 p-5 sm:-mt-10 sm:p-8 lg:p-10">
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
             <div className="space-y-2">
-              <h1 className="text-4xl font-black tracking-tight text-white sm:text-5xl">
+              <h1 className="text-2xl font-black tracking-tight text-white sm:text-4xl lg:text-5xl">
                 Legacy of Goku, Reborn in <span className="text-amber-400">16:9 HD</span>
               </h1>
-              <p className="max-w-2xl text-base leading-relaxed text-slate-300">
+              <p className="max-w-2xl text-sm leading-relaxed text-slate-300 sm:text-base">
                 Play Buu&apos;s Fury natively at 60 FPS across macOS, Windows, Linux / Steam Deck,
                 and Android with cross-platform co-op, Retina HUD art, and one-click GitHub Releases
                 auto-updates.
               </p>
             </div>
-            <div className="flex flex-wrap gap-2.5">
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap">
               <Link
                 href="/download/"
-                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-b from-amber-400 to-amber-600 px-5 py-3 text-sm font-extrabold text-slate-950 shadow-lg shadow-amber-500/20 hover:brightness-110"
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-amber-400 to-amber-600 px-5 py-3 text-sm font-extrabold text-slate-950 shadow-lg shadow-amber-500/20 hover:brightness-110 sm:w-auto"
               >
                 Download Center <ArrowRight className="h-4 w-4" />
               </Link>
-              <button
-                type="button"
-                onClick={() => setByorOpen(true)}
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/90 px-4 py-3 text-sm font-bold text-white hover:border-amber-400/60"
-              >
-                <Terminal className="h-4 w-4 text-amber-400" />
-                BYOR Wizard
-              </button>
-              <button
-                type="button"
-                onClick={() => setBugOpen(true)}
-                className="inline-flex items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm font-bold text-rose-200 hover:bg-rose-500/20"
-              >
-                <Bug className="h-4 w-4" />
-                Report Issue
-              </button>
+              <div className="grid grid-cols-2 gap-2.5 sm:flex">
+                <button
+                  type="button"
+                  onClick={() => setByorOpen(true)}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900/90 px-4 py-2.5 text-sm font-bold text-white hover:border-amber-400/60"
+                >
+                  <Terminal className="h-4 w-4 text-amber-400" />
+                  BYOR Wizard
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBugOpen(true)}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-sm font-bold text-rose-200 hover:bg-rose-500/20"
+                >
+                  <Bug className="h-4 w-4" />
+                  Report Issue
+                </button>
+              </div>
             </div>
           </div>
 

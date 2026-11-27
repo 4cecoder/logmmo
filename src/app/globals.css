@@ -4,8 +4,22 @@
   color-scheme: dark;
 }
 
+html,
+body {
+  overflow-x: clip;
+}
+
 body {
   background: radial-gradient(circle at top center, #172554 0%, #090d1a 52%, #04070f 100%);
   color: #f8fafc;
-  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }

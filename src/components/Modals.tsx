@@ -1,11 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Bug, Check, Copy, ExternalLink, Terminal, X } from "lucide-react";
+
+function useEscapeClose(open: boolean, onClose: () => void) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+}
 
 export function ByorModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [os, setOs] = useState<"macos" | "windows" | "linux" | "android">("macos");
   const [copied, setCopied] = useState(false);
+  useEscapeClose(open, onClose);
 
   if (!open) return null;
 
@@ -24,8 +36,14 @@ export function ByorModal({ open, onClose }: { open: boolean; onClose: () => voi
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-2xl rounded-2xl border border-amber-400/40 bg-slate-950 p-6 shadow-2xl">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm sm:p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-amber-400/40 bg-slate-950 p-5 shadow-2xl sm:p-6"
+      >
         <div className="flex items-center justify-between border-b border-slate-800 pb-3">
           <div className="flex items-center gap-2 text-amber-300">
             <Terminal className="h-5 w-5" />
@@ -90,6 +108,7 @@ export function ReportBugModal({ open, onClose }: { open: boolean; onClose: () =
   const [platform, setPlatform] = useState("macOS arm64");
   const [title, setTitle] = useState("");
   const [details, setDetails] = useState("");
+  useEscapeClose(open, onClose);
 
   if (!open) return null;
 
@@ -112,8 +131,14 @@ export function ReportBugModal({ open, onClose }: { open: boolean; onClose: () =
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-xl rounded-2xl border border-amber-400/40 bg-slate-950 p-6 shadow-2xl">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm sm:p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="max-h-[90dvh] w-full max-w-xl overflow-y-auto rounded-2xl border border-amber-400/40 bg-slate-950 p-5 shadow-2xl sm:p-6"
+      >
         <div className="flex items-center justify-between border-b border-slate-800 pb-3">
           <div className="flex items-center gap-2 text-amber-300">
             <Bug className="h-5 w-5" />
