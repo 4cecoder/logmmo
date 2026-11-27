@@ -15,7 +15,9 @@ import {
   Zap,
 } from "lucide-react";
 import { DownloadGrid } from "@/components/DownloadGrid";
+import { type AuraTheme, KiFluidCanvas } from "@/components/KiFluidCanvas";
 import { ByorModal, ReportBugModal } from "@/components/Modals";
+import { NostalgiaBar } from "@/components/NostalgiaBar";
 
 const STATS = [
   { label: "Frame Rate", value: "60 FPS", sub: "Native Rust + Bevy" },
@@ -60,10 +62,22 @@ const LAYERS = [
 export default function HomePage() {
   const [byorOpen, setByorOpen] = useState(false);
   const [bugOpen, setBugOpen] = useState(false);
+  const [auraTheme, setAuraTheme] = useState<AuraTheme>("ssj");
+  const [powerLevel, setPowerLevel] = useState(9001);
+  const [scanlines, setScanlines] = useState(false);
 
   return (
-    <main className="mx-auto max-w-6xl space-y-16 px-5 py-8 sm:py-12">
-      {/* Layered Cinematic Hero */}
+    <main className="mx-auto max-w-6xl space-y-12 px-5 py-6 sm:py-10">
+      {/* Interactive GBA Scouter & Aura Control Bar */}
+      <NostalgiaBar
+        powerLevel={powerLevel}
+        theme={auraTheme}
+        onThemeChange={setAuraTheme}
+        scanlines={scanlines}
+        onToggleScanlines={() => setScanlines((v) => !v)}
+      />
+
+      {/* Layered Cinematic Hero with WebGPU Navier-Stokes Ki Fluid */}
       <section className="relative overflow-hidden rounded-3xl border border-amber-400/35 bg-slate-950/90 shadow-2xl">
         <div className="relative">
           <img
@@ -71,7 +85,17 @@ export default function HomePage() {
             alt="LogMMO 16:9 HD 60 FPS Remaster & Online Engine"
             className="aspect-[2/1] w-full object-cover"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/40 to-transparent" />
+          <KiFluidCanvas theme={auraTheme} onPowerLevelChange={setPowerLevel} />
+          {scanlines && (
+            <div
+              className="pointer-events-none absolute inset-0 opacity-35"
+              style={{
+                backgroundImage:
+                  "repeating-linear-gradient(0deg, rgba(0,0,0,0.6) 0px, rgba(0,0,0,0.6) 2px, transparent 2px, transparent 4px)",
+              }}
+            />
+          )}
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/35 to-transparent" />
           <div className="absolute left-5 top-5 inline-flex items-center gap-2 rounded-full border border-amber-400/50 bg-slate-950/80 px-3.5 py-1 text-xs font-bold text-amber-300 backdrop-blur">
             <Gamepad2 className="h-3.5 w-3.5" />
             Pure Rust Native Engine • Zero Emulator Wrapper
