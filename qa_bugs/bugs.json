@@ -1,0 +1,575 @@
+{
+  "next_id": 15,
+  "bugs": [
+    {
+      "id": "BUG-0001",
+      "status": "fixed",
+      "category": "BUG",
+      "note": "can't get to the inventory menu on pc",
+      "screenshot": "shots/BUG-0001.png",
+      "telemetry": {
+        "screen": "Pause",
+        "map": [
+          1,
+          11,
+          1
+        ],
+        "player_pixels": [
+          438,
+          211
+        ],
+        "hp": [
+          135,
+          135
+        ],
+        "ki": [
+          86,
+          90
+        ],
+        "active_technique": 15,
+        "zenie": 200,
+        "player_pose": [
+          0,
+          0
+        ],
+        "object_count": 0,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": []
+      },
+      "created_at": 1795790148,
+      "fixed_at": 1795790541,
+      "resolution": "Wired PC mouse clicks to handle_pause_tap, added Q/E/Tab shoulder bindings, real-time Fixed list polling, and shifted F2:BUG badge off RESUME"
+    },
+    {
+      "id": "BUG-0002",
+      "status": "fixed",
+      "category": "BUG",
+      "note": "when i open a chest character doesn't raise the item above head like it does in rom",
+      "screenshot": "shots/BUG-0002.png",
+      "telemetry": {
+        "screen": "Field",
+        "map": [
+          1,
+          11,
+          1
+        ],
+        "player_pixels": [
+          424,
+          262
+        ],
+        "hp": [
+          135,
+          135
+        ],
+        "ki": [
+          88,
+          90
+        ],
+        "active_technique": 15,
+        "zenie": 200,
+        "player_pose": [
+          0,
+          0
+        ],
+        "object_count": 0,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": []
+      },
+      "created_at": 1795790202,
+      "fixed_at": 1795791579,
+      "resolution": "Triggered SupplyPickupEffect overhead item-raise celebration (slot 12 + floating glowing item + sparkles) on chest pickups"
+    },
+    {
+      "id": "BUG-0003",
+      "status": "fixed",
+      "category": "BUG",
+      "note": "enemies ai sometimes clump together also only on their initial first spawn ever do they sometimes get duplicated in the scene from their spawn point",
+      "screenshot": "shots/BUG-0003.png",
+      "telemetry": {
+        "screen": "Field",
+        "map": [
+          1,
+          12,
+          1
+        ],
+        "player_pixels": [
+          272,
+          134
+        ],
+        "hp": [
+          98,
+          135
+        ],
+        "ki": [
+          90,
+          90
+        ],
+        "active_technique": 7,
+        "zenie": 200,
+        "player_pose": [
+          0,
+          0
+        ],
+        "object_count": 0,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": []
+      },
+      "created_at": 1795790302,
+      "fixed_at": 1795791579,
+      "resolution": "Added 14px enemy-enemy separation to prevent clumping and tightened clear_duplicate_cutscene_actors on cutscene return"
+    },
+    {
+      "id": "BUG-0004",
+      "status": "fixed",
+      "category": "BUG",
+      "note": "theres no number on the door",
+      "screenshot": "shots/BUG-0004.png",
+      "telemetry": {
+        "screen": "Field",
+        "map": [
+          1,
+          15,
+          1
+        ],
+        "player_pixels": [
+          32,
+          120
+        ],
+        "hp": [
+          177,
+          177
+        ],
+        "ki": [
+          109,
+          109
+        ],
+        "active_technique": 14,
+        "zenie": 350,
+        "player_pose": [
+          0,
+          0
+        ],
+        "object_count": 0,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": []
+      },
+      "created_at": 1795790514,
+      "fixed_at": 1795791579,
+      "resolution": "Rendered golden bronze GBA level-number plaque (65) on closed level-gated cave door in (1,15)"
+    },
+    {
+      "id": "BUG-0005",
+      "status": "fixed",
+      "category": "BUG",
+      "note": "when i try to come out of the kitchin wall cutscene there is a character that king kai is supposed to talk to that doesn't spawn or is invisible so the other kai is invisible",
+      "screenshot": "shots/BUG-0005.png",
+      "telemetry": {
+        "screen": "Cutscene",
+        "map": [
+          1,
+          10,
+          1
+        ],
+        "player_pixels": [
+          280,
+          412
+        ],
+        "hp": [
+          195,
+          195
+        ],
+        "ki": [
+          14,
+          113
+        ],
+        "active_technique": 14,
+        "zenie": 400,
+        "player_pose": [
+          0,
+          0
+        ],
+        "object_count": 0,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": []
+      },
+      "created_at": 1795791237,
+      "fixed_at": 1795793191,
+      "resolution": "Wired accessor 54 (ObjectMethod) to spawn list-0 PositionedSprite NPCs with slot_of_profile binding (West/South/East/Grand Kais and Pikkon on 1,10)"
+    },
+    {
+      "id": "BUG-0006",
+      "status": "fixed",
+      "category": "BUG",
+      "note": "other world tournament host does not appear",
+      "screenshot": "shots/BUG-0006.png",
+      "telemetry": {
+        "screen": "Cutscene",
+        "map": [
+          1,
+          10,
+          1
+        ],
+        "player_pixels": [
+          280,
+          312
+        ],
+        "hp": [
+          195,
+          195
+        ],
+        "ki": [
+          14,
+          113
+        ],
+        "active_technique": 14,
+        "zenie": 400,
+        "player_pose": [
+          0,
+          0
+        ],
+        "object_count": 0,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": []
+      },
+      "created_at": 1795791317,
+      "fixed_at": 1795793191,
+      "resolution": "Grand Kai (list-0 entry 5) now spawns visibly via accessor 54 on (1,10)"
+    },
+    {
+      "id": "BUG-0007",
+      "status": "fixed",
+      "category": "BUG",
+      "note": "other world tournamant scenes feel a little glithchy and not explaining whats happening whats happenign via animations as much as the rom",
+      "screenshot": "shots/BUG-0007.png",
+      "telemetry": {
+        "screen": "Cutscene",
+        "map": [
+          1,
+          20,
+          1
+        ],
+        "player_pixels": [
+          232,
+          240
+        ],
+        "hp": [
+          195,
+          195
+        ],
+        "ki": [
+          17,
+          113
+        ],
+        "active_technique": 14,
+        "zenie": 400,
+        "player_pose": [
+          0,
+          0
+        ],
+        "object_count": 0,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": []
+      },
+      "created_at": 1795791449,
+      "fixed_at": 1795793191,
+      "resolution": "All 7 Other World Tournament fighters now spawn and animate via accessor 54 on (1,20)"
+    },
+    {
+      "id": "BUG-0008",
+      "status": "fixed",
+      "category": "BUG",
+      "note": "in goku and pikon fight pikkon is stuck outside the ring",
+      "screenshot": "shots/BUG-0008.png",
+      "telemetry": {
+        "screen": "Field",
+        "map": [
+          1,
+          20,
+          1
+        ],
+        "player_pixels": [
+          434,
+          510
+        ],
+        "hp": [
+          195,
+          195
+        ],
+        "ki": [
+          17,
+          113
+        ],
+        "active_technique": 7,
+        "zenie": 400,
+        "player_pose": [
+          0,
+          0
+        ],
+        "object_count": 0,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": []
+      },
+      "created_at": 1795791529,
+      "fixed_at": 1795793191,
+      "resolution": "Accessor 79 now spawns Pikkon Boss at the live in-ring NPC position (376,384) instead of (456,544) outside the ring"
+    },
+    {
+      "id": "BUG-0009",
+      "status": "fixed",
+      "category": "BUG",
+      "note": "why this warning? its almost like the coding agent left clear indicators that its not totally done from end to end but its trying to present the game without saying any of that",
+      "screenshot": "shots/BUG-0009.png",
+      "save_snapshot": "saves/BUG-0009.eep",
+      "telemetry": {
+        "screen": "Cutscene",
+        "map": [
+          1,
+          10,
+          1
+        ],
+        "player_pixels": [
+          264,
+          167
+        ],
+        "hp": [
+          208,
+          208
+        ],
+        "ki": [
+          74,
+          118
+        ],
+        "active_technique": 14,
+        "zenie": 400,
+        "player_pose": [
+          1,
+          2
+        ],
+        "object_count": 6,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": [
+          false
+        ]
+      },
+      "created_at": 1795792268,
+      "fixed_at": 1795794203,
+      "resolution": "Set BOOT_WORD_1004 = 0 in story.rs so PKG 101 passes Webfoot's 2004 GBA ROM hardware check"
+    },
+    {
+      "id": "BUG-0010",
+      "status": "fixed",
+      "category": "VISUAL",
+      "note": "can you look at the ui/ux and think about how to imrpove since we have original assets and need to merge it with new ui",
+      "screenshot": "shots/BUG-0010.png",
+      "save_snapshot": "saves/BUG-0010.eep",
+      "telemetry": {
+        "screen": "Field",
+        "map": [
+          1,
+          12,
+          1
+        ],
+        "player_pixels": [
+          29,
+          134
+        ],
+        "hp": [
+          135,
+          135
+        ],
+        "ki": [
+          57,
+          90
+        ],
+        "active_technique": 14,
+        "zenie": 200,
+        "player_pose": [
+          0,
+          0
+        ],
+        "object_count": 6,
+        "enemy_count": 4,
+        "duplicate_spawns": 0,
+        "map_layers": []
+      },
+      "created_at": 1795793604,
+      "fixed_at": 1795795883,
+      "resolution": "Replaced procedural HUD boxes and noisy bottom strip with Unified Hybrid Metallic GBA HUD (carved portrait + metallic GBA HUD + slotted 32x16 tech icon + carved Zenie coin + authentic GBA opponent bar) + Live Scouter/Dragon Radar + carved Instant Transmission cursor (visually verified on option_a_visual_qa.png)"
+    },
+    {
+      "id": "BUG-0011",
+      "status": "fixed",
+      "category": "BUG",
+      "note": "king kai sometimes renders in some locations in map",
+      "screenshot": "shots/BUG-0011.png",
+      "save_snapshot": "saves/BUG-0011.eep",
+      "telemetry": {
+        "screen": "Field",
+        "map": [
+          1,
+          12,
+          1
+        ],
+        "player_pixels": [
+          256,
+          20
+        ],
+        "hp": [
+          143,
+          143
+        ],
+        "ki": [
+          94,
+          94
+        ],
+        "active_technique": 7,
+        "zenie": 200,
+        "player_pose": [
+          0,
+          0
+        ],
+        "object_count": 4,
+        "enemy_count": 2,
+        "duplicate_spawns": 0,
+        "map_layers": []
+      },
+      "created_at": 1795793675,
+      "fixed_at": 1795795832,
+      "resolution": "Implemented accessor 77 (Command::Despawn) + accessor 99 hide in cutscene_actors/field_objects/script_actors so departing NPCs like King Kai despawn instead of sticking at map edges"
+    },
+    {
+      "id": "BUG-0012",
+      "status": "fixed",
+      "category": "BUG",
+      "note": "when i walk in the collection of characters that left the scene are visible after they exit the cutscene",
+      "screenshot": "shots/BUG-0012.png",
+      "save_snapshot": "saves/BUG-0012.eep",
+      "telemetry": {
+        "screen": "Cutscene",
+        "map": [
+          1,
+          10,
+          1
+        ],
+        "player_pixels": [
+          280,
+          167
+        ],
+        "hp": [
+          180,
+          181
+        ],
+        "ki": [
+          61,
+          113
+        ],
+        "active_technique": 14,
+        "zenie": 225,
+        "player_pose": [
+          1,
+          2
+        ],
+        "object_count": 6,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": [
+          false
+        ]
+      },
+      "created_at": 1795794076,
+      "fixed_at": 1795795832,
+      "resolution": "Implemented accessor 77 (Command::Despawn) so all 5 Kais and Pikkon despawn cleanly when walking into Grand Kai's House in PKG 70 (verified by scene_invariants)"
+    },
+    {
+      "id": "BUG-0013",
+      "status": "fixed",
+      "category": "BUG",
+      "note": "old fighter still there in tourtament",
+      "screenshot": "shots/BUG-0013.png",
+      "save_snapshot": "saves/BUG-0013.eep",
+      "telemetry": {
+        "screen": "Cutscene",
+        "map": [
+          1,
+          20,
+          1
+        ],
+        "player_pixels": [
+          336,
+          424
+        ],
+        "hp": [
+          180,
+          181
+        ],
+        "ki": [
+          61,
+          113
+        ],
+        "active_technique": 14,
+        "zenie": 225,
+        "player_pose": [
+          0,
+          0
+        ],
+        "object_count": 17,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": []
+      },
+      "created_at": 1795794109,
+      "fixed_at": 1795795832,
+      "resolution": "Implemented accessor 77 (Command::Despawn) so defeated Other World Tournament fighters despawn cleanly between rounds in PKG 101 (verified by scene_invariants)"
+    },
+    {
+      "id": "BUG-0014",
+      "status": "fixed",
+      "category": "BUG",
+      "note": "pikkon fight cant turn supersayian after its unlocked also the old fighters still hanging around on the screen",
+      "screenshot": "shots/BUG-0014.png",
+      "save_snapshot": "saves/BUG-0014.eep",
+      "telemetry": {
+        "screen": "Field",
+        "map": [
+          1,
+          20,
+          1
+        ],
+        "player_pixels": [
+          417,
+          444
+        ],
+        "hp": [
+          180,
+          181
+        ],
+        "ki": [
+          27,
+          113
+        ],
+        "active_technique": 7,
+        "zenie": 225,
+        "player_pose": [
+          0,
+          0
+        ],
+        "object_count": 18,
+        "enemy_count": 1,
+        "duplicate_spawns": 0,
+        "map_layers": []
+      },
+      "created_at": 1795794227,
+      "fixed_at": 1795795832,
+      "resolution": "Wired ROM-verified Super Saiyan (techniques 20/21, 1.5x combat boost + golden aura + Ki drain) and accessor 77 despawn so old fighters clear and Goku transforms cleanly in Pikkon fight"
+    }
+  ]
+}
