@@ -29,6 +29,10 @@ data class LauncherUiState(
     val saveUpdatedLabel: String = "New Adventure",
     val heroArtPath: String? = null,
     val errorText: String? = null,
+    val availableUpdate: AvailableUpdate? = null,
+    val downloadingUpdate: Boolean = false,
+    val updateProgress: Float = 0f,
+    val readyUpdateApkPath: String? = null,
 )
 
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
@@ -36,12 +40,61 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
 
     companion object {
-        const val OBB_FILENAME = "main.100.com.buusfury.remaster.obb"
+        val OBB_FILENAME: String
+            get() = "main.${BuildConfig.VERSION_CODE}.${BuildConfig.APPLICATION_ID}.obb"
+        private const val LEGACY_OBB_FILENAME = "main.100.com.buusfury.remaster.obb"
         private const val ASSET_STAMP = "v100-remaster-1"
     }
 
     init {
         refresh()
+        checkForUpdates()
+    }
+
+    fun checkForUpdates() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val update = runCatching { UpdateManager.checkForUpdate() }.getOrNull()
+            if (update != null) {
+                _uiState.update { it.copy(availableUpdate = update) }
+            }
+        }
+    }
+
+    fun downloadUpdate(onReadyToInstall: (File) -> Unit) {
+        val update = _uiState.value.availableUpdate ?: return
+        if (_uiState.value.downloadingUpdate) return
+        viewModelScope.launch(Dispatchers.IO) {
+            _uiState.update {
+                it.copy(
+                    downloadingUpdate = true,
+                    updateProgress = 0.02f,
+                    statusText = "Downloading LogMMO v${update.version}...",
+                    errorText = null,
+                )
+            }
+            runCatching {
+                UpdateManager.downloadAndVerifyApk(getApplication(), update) { p ->
+                    _uiState.update { it.copy(updateProgress = p) }
+                }
+            }.onSuccess { apkFile ->
+                _uiState.update {
+                    it.copy(
+                        downloadingUpdate = false,
+                        updateProgress = 1f,
+                        readyUpdateApkPath = apkFile.absolutePath,
+                        statusText = "LogMMO v${update.version} verified (SHA-256 OK)!",
+                    )
+                }
+                onReadyToInstall(apkFile)
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        downloadingUpdate = false,
+                        errorText = "Update failed: ${err.message}",
+                    )
+                }
+            }
+        }
     }
 
     fun assetsDir(): File = File(getApplication<Application>().filesDir, "assets")
@@ -58,8 +111,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             if (!dir.exists()) continue
             val exact = File(dir, OBB_FILENAME)
             if (exact.isFile && exact.length() > 1024) return exact
+            val legacy = File(dir, LEGACY_OBB_FILENAME)
+            if (legacy.isFile && legacy.length() > 1024) return legacy
             dir.listFiles()?.firstOrNull { f ->
-                f.isFile && f.name.endsWith(".obb") && f.name.contains("buusfury") && f.length() > 1024
+                f.isFile && f.name.endsWith(".obb") &&
+                    (f.name.contains("logmmo") || f.name.contains("buusfury")) &&
+                    f.length() > 1024
             }?.let { return it }
         }
         return null

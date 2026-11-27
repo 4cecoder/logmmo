@@ -36,8 +36,10 @@ ANDROID_NDK_HOME="$NDK_DIR" \
     build -p buus-android-jni --release
 
 if [[ "$MODE" == "bundled" && -d "$ROOT/assets" ]]; then
-    echo "[2/4] Repacking stored OBB..."
-    bash "$ROOT/tools/release/make_obb.sh" "$ROOT/assets" "$DIST_DIR/main.10001.com.logmmo.client.obb"
+    VERSION_CODE="$(grep -E 'versionCode\s*=' "$ROOT/android/app/build.gradle.kts" | head -n1 | tr -dc '0-9')"
+    OBB_NAME="main.${VERSION_CODE:-10001}.com.logmmo.client.obb"
+    echo "[2/4] Repacking stored OBB ($OBB_NAME)..."
+    bash "$ROOT/tools/release/make_obb.sh" "$ROOT/assets" "$DIST_DIR/$OBB_NAME"
 else
     echo "[2/4] Skipping OBB packaging (--byor mode)."
 fi

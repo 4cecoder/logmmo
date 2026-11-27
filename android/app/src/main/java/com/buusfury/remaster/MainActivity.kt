@@ -76,6 +76,13 @@ class MainActivity : ComponentActivity() {
                     onImportObb = { pickObb.launch(arrayOf("*/*")) },
                     onImportSave = { pickSave.launch(arrayOf("*/*")) },
                     onRefresh = { viewModel.refresh() },
+                    onUpdate = {
+                        viewModel.downloadUpdate { apkFile ->
+                            runOnUiThread {
+                                startActivity(UpdateManager.buildInstallIntent(this, apkFile))
+                            }
+                        }
+                    },
                     onPlay = {
                         startActivity(Intent(this, GameActivity::class.java))
                     },
@@ -92,6 +99,7 @@ private fun GamifiedLauncherScreen(
     onImportObb: () -> Unit,
     onImportSave: () -> Unit,
     onRefresh: () -> Unit,
+    onUpdate: () -> Unit,
     onPlay: () -> Unit,
 ) {
     val view = LocalView.current
@@ -188,6 +196,44 @@ private fun GamifiedLauncherScreen(
             phase = particlePhase,
             modifier = Modifier.fillMaxSize(),
         )
+
+        // 4a. Top-left 1-tap Auto-Update pill when a newer GitHub Release is available
+        state.availableUpdate?.let { update ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .displayCutoutPadding()
+                    .padding(top = 12.dp, start = 16.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xDD1E293B))
+                    .border(1.dp, SaiyanGold, RoundedCornerShape(50))
+                    .clickable(enabled = !state.downloadingUpdate) {
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        onUpdate()
+                    }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SystemUpdate,
+                    contentDescription = "Update available",
+                    tint = SaiyanGold,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = if (state.downloadingUpdate) {
+                        "Updating ${(state.updateProgress * 100).roundToInt()}%"
+                    } else {
+                        "Update v${update.version}"
+                    },
+                    color = SaiyanGold,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
+        }
 
         // 4. Subtle top-right Data & Saves gear icon (hides all OBB/save management until needed)
         Box(
