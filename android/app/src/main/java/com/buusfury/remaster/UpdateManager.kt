@@ -52,14 +52,51 @@ object UpdateManager {
         }
     }
 
+    fun cachedVerifiedApk(context: Context, update: AvailableUpdate): File? {
+        val dir = File(context.cacheDir, "updates")
+        val target = File(dir, "LogMMO-${update.version}.apk")
+        if (!target.isFile) return null
+        return if (sha256OfFile(target).equals(update.sha256, ignoreCase = true)) {
+            target
+        } else {
+            target.delete()
+            null
+        }
+    }
+
+    private fun sha256OfFile(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buf = ByteArray(64 * 1024)
+        file.inputStream().use { input ->
+            while (true) {
+                val n = input.read(buf)
+                if (n <= 0) break
+                digest.update(buf, 0, n)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
     fun downloadAndVerifyApk(
         context: Context,
         update: AvailableUpdate,
         onProgress: (Float) -> Unit,
     ): File {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-        val tmp = File(dir, "LogMMO-${update.version}.apk.part")
         val target = File(dir, "LogMMO-${update.version}.apk")
+        val tmp = File(dir, "LogMMO-${update.version}.apk.part")
+
+        dir.listFiles()?.forEach { existing ->
+            if (existing.name != target.name && existing.name != tmp.name) {
+                existing.delete()
+            }
+        }
+
+        cachedVerifiedApk(context, update)?.let { cached ->
+            onProgress(1f)
+            return cached
+        }
+
         if (tmp.exists()) tmp.delete()
 
         val conn = (URL(update.downloadUrl).openConnection() as HttpURLConnection).apply {

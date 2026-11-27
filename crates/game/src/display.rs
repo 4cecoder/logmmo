@@ -166,12 +166,22 @@ pub fn toggle_fullscreen(
     }
 }
 
-/// F10 toggles between [`DisplayAspectMode::Widescreen`] and [`DisplayAspectMode::NativeGba`].
+/// F10 toggles between [`DisplayAspectMode::Widescreen`] and [`DisplayAspectMode::NativeGba`],
+/// except on the Title/Menu screen while an auto-update banner claims F10.
 pub fn toggle_aspect_mode(
     keys: Res<ButtonInput<KeyCode>>,
     viewport: Option<ResMut<DisplayViewport>>,
+    screen: Option<Res<crate::screen::Screen>>,
+    checker: Option<Res<crate::updater::UpdateChecker>>,
 ) {
     if !keys.just_pressed(KeyCode::F10) {
+        return;
+    }
+    let menu_claims_f10 = screen
+        .as_deref()
+        .is_none_or(|s| *s == crate::screen::Screen::Menus)
+        && checker.as_ref().is_some_and(|c| c.wants_f10());
+    if menu_claims_f10 {
         return;
     }
     if let Some(mut state) = viewport {

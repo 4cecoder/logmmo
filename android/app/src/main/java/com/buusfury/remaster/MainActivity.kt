@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
                     onImportSave = { pickSave.launch(arrayOf("*/*")) },
                     onRefresh = { viewModel.refresh() },
                     onUpdate = {
-                        viewModel.downloadUpdate { apkFile ->
+                        viewModel.installOrDownloadUpdate { apkFile ->
                             runOnUiThread {
                                 startActivity(UpdateManager.buildInstallIntent(this, apkFile))
                             }
@@ -197,8 +197,10 @@ private fun GamifiedLauncherScreen(
             modifier = Modifier.fillMaxSize(),
         )
 
-        // 4a. Top-left 1-tap Auto-Update pill when a newer GitHub Release is available
+        // 4a. Top-left 1-tap Auto-Update pill when a newer GitHub Release is available / pre-staged
         state.availableUpdate?.let { update ->
+            val isStagedReady = !state.readyUpdateApkPath.isNullOrEmpty()
+            val pillAccent = if (isStagedReady) Color(0xFF56F090) else SaiyanGold
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -209,26 +211,26 @@ private fun GamifiedLauncherScreen(
                     .padding(top = 12.dp, start = 16.dp)
                     .clip(RoundedCornerShape(50))
                     .background(Color(0xDD1E293B))
-                    .border(1.dp, SaiyanGold, RoundedCornerShape(50))
-                    .clickable(enabled = !state.downloadingUpdate) {
+                    .border(1.dp, pillAccent, RoundedCornerShape(50))
+                    .clickable {
                         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                         onUpdate()
                     }
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.SystemUpdate,
-                    contentDescription = "Update available",
-                    tint = SaiyanGold,
+                    imageVector = if (isStagedReady) Icons.Rounded.InstallMobile else Icons.Rounded.SystemUpdate,
+                    contentDescription = if (isStagedReady) "Install staged update" else "Update available",
+                    tint = pillAccent,
                     modifier = Modifier.size(16.dp),
                 )
                 Text(
-                    text = if (state.downloadingUpdate) {
-                        "Updating ${(state.updateProgress * 100).roundToInt()}%"
-                    } else {
-                        "Update v${update.version}"
+                    text = when {
+                        isStagedReady -> "Install v${update.version}"
+                        state.downloadingUpdate -> "Staging ${(state.updateProgress * 100).roundToInt()}%"
+                        else -> "Update v${update.version}"
                     },
-                    color = SaiyanGold,
+                    color = pillAccent,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.ExtraBold,
                 )
