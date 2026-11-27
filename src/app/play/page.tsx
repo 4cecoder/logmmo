@@ -1,174 +1,104 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   CheckCircle2,
   Cpu,
   Download,
-  Gamepad2,
-  Maximize2,
-  Monitor,
+  Package,
+  Play,
   ShieldCheck,
+  Smartphone,
   Trash2,
   Upload,
 } from "lucide-react";
-
-const EXPECTED_ROM_BYTES = 8 * 1024 * 1024;
-const EXPECTED_SHA1 = "f1c4b07554d2a3b1ad2f325307051e775ce68087";
-
-interface RomInfo {
-  name: string;
-  size: number;
-  title: string;
-  code: string;
-  sha1: string;
-  valid: boolean;
-}
-
-async function computeSha1Hex(buf: ArrayBuffer): Promise<string> {
-  const hash = await crypto.subtle.digest("SHA-1", buf);
-  return Array.from(new Uint8Array(hash))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-}
-
-function parseGbaHeader(bytes: Uint8Array): { title: string; code: string } {
-  if (bytes.length < 0xb4) return { title: "UNKNOWN", code: "????" };
-  const dec = new TextDecoder("ascii");
-  const title = dec.decode(bytes.slice(0xa0, 0xac)).replace(/\0+$/, "");
-  const code = dec.decode(bytes.slice(0xac, 0xb0)).replace(/\0+$/, "");
-  return { title, code };
-}
+import { WasmPreviewPlayer } from "@/components/WasmPreviewPlayer";
+import {
+  EXPECTED_SHA1,
+  OBB_FILENAME,
+  packAndroidObbClientSide,
+  type PackedObbResult,
+  type RomInfo,
+  validateRomFile,
+} from "@/lib/logmmoWasm";
 
 export default function PlayWasmPage() {
   const [rom, setRom] = useState<RomInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [scanlines, setScanlines] = useState(true);
-  const [gamepadName, setGamepadName] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const containerRef = useRef<HTMLDivElement | null>(null);
-
-  // Detect Web Gamepad API controllers
-  useEffect(() => {
-    const onConnect = (e: GamepadEvent) => setGamepadName(e.gamepad.id);
-    const onDisconnect = () => setGamepadName(null);
-    window.addEventListener("gamepadconnected", onConnect);
-    window.addEventListener("gamepaddisconnected", onDisconnect);
-    return () => {
-      window.removeEventListener("gamepadconnected", onConnect);
-      window.removeEventListener("gamepaddisconnected", onDisconnect);
-    };
-  }, []);
-
-  // Live 60 FPS 426x240 HD Widescreen preview canvas when ROM is verified
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    let raf = 0;
-    const t0 = performance.now();
-
-    const draw = () => {
-      const t = (performance.now() - t0) * 0.001;
-      const w = canvas.width;
-      const h = canvas.height;
-      const grad = ctx.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0, "#0b1538");
-      grad.addColorStop(0.55, "#172554");
-      grad.addColorStop(1, "#050814");
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, w, h);
-
-      // Animated Ki aura horizon bands
-      for (let i = 0; i < 6; i++) {
-        const y = h * 0.55 + Math.sin(t * 2.2 + i) * 14 + i * 10;
-        ctx.fillStyle =
-          rom?.valid
-            ? `rgba(251, 191, 36, ${0.08 + i * 0.02})`
-            : `rgba(56, 189, 248, ${0.06 + i * 0.015})`;
-        ctx.fillRect(0, y, w, 3);
-      }
-
-      ctx.textAlign = "center";
-      ctx.fillStyle = rom?.valid ? "#fbbf24" : "#94a3b8";
-      ctx.font = "bold 20px monospace";
-      ctx.fillText(
-        rom?.valid ? "LOGMMO WASM RUNTIME READY" : "DROP US dbz.gba TO BOOT",
-        w / 2,
-        h / 2 - 14
-      );
-      ctx.fillStyle = "#e2e8f0";
-      ctx.font = "12px monospace";
-      ctx.fillText(
-        rom?.valid
-          ? `${rom.title} (${rom.code}) • 426x240 16:9 HD • 60 FPS`
-          : "100% Client-Side BYOR • Zero Server Upload",
-        w / 2,
-        h / 2 + 12
-      );
-      if (rom?.valid) {
-        ctx.fillStyle = "#34d399";
-        ctx.font = "11px monospace";
-        ctx.fillText(
-          "SHA-1 VERIFIED • FULL buus-engine WASM CORE DROPPING IN v0.1.0-alpha.3",
-          w / 2,
-          h / 2 + 36
-        );
-      }
-      raf = requestAnimationFrame(draw);
-    };
-    raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(raf);
-  }, [rom]);
+  const [previewActive, setPreviewActive] = useState(false);
+  const [packingObb, setPackingObb] = useState(false);
+  const [packedObb, setPackedObb] = useState<PackedObbResult | null>(null);
+  const viewportSectionRef = useRef<HTMLDivElement | null>(null);
 
   const handleFile = useCallback(async (file: File) => {
     setError(null);
+    setPackedObb(null);
+    setPreviewActive(false);
     try {
-      const buf = await file.arrayBuffer();
-      const bytes = new Uint8Array(buf);
-      const { title, code } = parseGbaHeader(bytes);
-      const sha1 = await computeSha1Hex(buf);
-      const valid =
-        bytes.length === EXPECTED_ROM_BYTES && title === "DBZBUUSFURY" && code === "BG3E";
-      if (!valid) {
+      const info = await validateRomFile(file);
+      if (!info.valid) {
         setError(
-          `Expected 8 MiB US Buu's Fury ROM (DBZBUUSFURY / BG3E), got "${title}" (${code}, ${(
-            bytes.length /
+          `Expected 8 MiB US Buu's Fury ROM (DBZBUUSFURY / BG3E), got "${info.title}" (${info.code}, ${(
+            info.size /
             (1024 * 1024)
           ).toFixed(2)} MiB).`
         );
       }
-      setRom({ name: file.name, size: bytes.length, title, code, sha1, valid });
+      setRom(info);
     } catch (e) {
       setError(`Could not read ROM: ${e instanceof Error ? e.message : String(e)}`);
     }
   }, []);
 
-  const toggleFullscreen = () => {
-    const el = containerRef.current;
-    if (!el) return;
-    if (document.fullscreenElement) {
-      document.exitFullscreen().catch(() => {});
-    } else {
-      el.requestFullscreen?.().catch(() => {});
+  const handleStartPreview = useCallback(() => {
+    if (!rom?.valid) return;
+    setPreviewActive(true);
+    viewportSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [rom]);
+
+  const handlePackAndDownloadObb = useCallback(async () => {
+    if (!rom?.valid || packingObb) return;
+    setPackingObb(true);
+    setError(null);
+    try {
+      const result = await packAndroidObbClientSide(rom.bytes, {
+        title: rom.title,
+        code: rom.code,
+        sha1: rom.sha1,
+      });
+      setPackedObb(result);
+
+      const blob = new Blob([result.obbBytes], { type: "application/octet-stream" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = result.filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    } catch (e) {
+      setError(`Could not pack Android .obb: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setPackingObb(false);
     }
-  };
+  }, [rom, packingObb]);
 
   return (
     <main className="mx-auto max-w-5xl space-y-8 px-4 py-8 sm:px-5 sm:py-10">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-400">
-            <Cpu className="h-4 w-4" /> WebAssembly Browser Runtime (BYOR)
+            <Cpu className="h-4 w-4" /> WebAssembly Browser Runtime &amp; OBB Packer (BYOR)
           </div>
           <h1 className="text-2xl font-black text-white sm:text-4xl">Play LogMMO in Browser</h1>
           <p className="max-w-2xl text-sm text-slate-300">
             Drop your legally dumped US <code className="text-amber-300">dbz.gba</code> ROM below.
-            Verification and execution happen 100% locally in your browser via WebAssembly. Your ROM
-            is never uploaded.
+            Verification, 60 FPS preview shell, and Android <code className="text-emerald-300">.obb</code>{" "}
+            packing happen 100% locally in your browser. Your ROM is never uploaded.
           </p>
         </div>
 
@@ -180,57 +110,18 @@ export default function PlayWasmPage() {
         </Link>
       </header>
 
-      {/* 16:9 HD WASM Viewport */}
-      <section
-        ref={containerRef}
-        className="overflow-hidden rounded-2xl border border-amber-400/35 bg-slate-950 shadow-2xl"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/90 px-4 py-2.5 text-xs">
-          <div className="flex items-center gap-2 font-mono text-slate-300">
-            <Gamepad2 className="h-4 w-4 text-amber-400" />
-            <span>{gamepadName ? `Gamepad: ${gamepadName.slice(0, 28)}` : "Keyboard + Gamepad Ready"}</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setScanlines((v) => !v)}
-              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-bold ${
-                scanlines
-                  ? "bg-emerald-400 text-slate-950"
-                  : "border border-slate-700 bg-slate-800 text-slate-300"
-              }`}
-            >
-              <Monitor className="h-3.5 w-3.5" /> GBA LCD
-            </button>
-            <button
-              type="button"
-              onClick={toggleFullscreen}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 font-bold text-slate-200 hover:border-amber-400/50"
-            >
-              <Maximize2 className="h-3.5 w-3.5" /> Fullscreen
-            </button>
-          </div>
-        </div>
-
-        <div className="relative aspect-[16/9] w-full bg-black">
-          <canvas
-            ref={canvasRef}
-            width={426}
-            height={240}
-            className="h-full w-full"
-            style={{ imageRendering: "pixelated" }}
-          />
-          {scanlines && (
-            <div
-              className="pointer-events-none absolute inset-0 opacity-30"
-              style={{
-                backgroundImage:
-                  "repeating-linear-gradient(0deg, rgba(0,0,0,0.65) 0px, rgba(0,0,0,0.65) 2px, transparent 2px, transparent 4px)",
-              }}
-            />
-          )}
-        </div>
-      </section>
+      {/* 16:9 HD WASM Preview Shell & Virtual Controls */}
+      <div ref={viewportSectionRef}>
+        <WasmPreviewPlayer
+          rom={rom}
+          previewActive={previewActive}
+          onStartPreview={handleStartPreview}
+          onPackObb={handlePackAndDownloadObb}
+          packingObb={packingObb}
+          scanlines={scanlines}
+          onToggleScanlines={() => setScanlines((v) => !v)}
+        />
+      </div>
 
       {/* Client-Side BYOR ROM Drop Zone */}
       <section
@@ -258,7 +149,7 @@ export default function PlayWasmPage() {
         <p className="mt-1 text-xs text-slate-400">
           Verifies 8 MiB header (<code className="text-slate-300">DBZBUUSFURY / BG3E</code>) and
           SHA-1 (<code className="text-slate-300">{EXPECTED_SHA1.slice(0, 16)}...</code>) locally
-          via Web Crypto API.
+          via WASM + Web Crypto API.
         </p>
 
         <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
@@ -281,6 +172,8 @@ export default function PlayWasmPage() {
               onClick={() => {
                 setRom(null);
                 setError(null);
+                setPreviewActive(false);
+                setPackedObb(null);
               }}
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2 text-xs font-bold text-slate-300 hover:border-rose-400/50 hover:text-rose-300"
             >
@@ -296,22 +189,91 @@ export default function PlayWasmPage() {
         )}
 
         {rom && (
-          <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/80 p-4 text-left text-xs font-mono">
-            <div className="flex items-center gap-2 font-sans text-sm font-bold text-white">
-              {rom.valid ? (
-                <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-              ) : (
-                <ShieldCheck className="h-4 w-4 text-amber-400" />
+          <div className="mt-5 space-y-4 rounded-xl border border-slate-800 bg-slate-950/85 p-4 text-left">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-bold text-white">
+                {rom.valid ? (
+                  <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                ) : (
+                  <ShieldCheck className="h-4 w-4 text-amber-400" />
+                )}
+                <span>{rom.name}</span>
+              </div>
+              {rom.valid && (
+                <span className="rounded-full border border-emerald-400/40 bg-emerald-400/10 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
+                  {rom.wasmValidated ? "Rust WASM Verified" : "Client Verified"}
+                </span>
               )}
-              {rom.name}
             </div>
-            <div className="mt-2 grid gap-1 text-slate-300 sm:grid-cols-2">
-              <div>Header: {rom.title} ({rom.code})</div>
+
+            <div className="grid gap-1 font-mono text-xs text-slate-300 sm:grid-cols-2">
+              <div>
+                Header: {rom.title} ({rom.code})
+              </div>
               <div>Size: {(rom.size / (1024 * 1024)).toFixed(2)} MiB</div>
               <div className="truncate sm:col-span-2">
-                SHA-1: <span className={rom.sha1 === EXPECTED_SHA1 ? "text-emerald-400" : "text-amber-300"}>{rom.sha1}</span>
+                SHA-1:{" "}
+                <span className={rom.officialSha1Match ? "text-emerald-400" : "text-amber-300"}>
+                  {rom.sha1}
+                </span>
               </div>
             </div>
+
+            {/* Two Crystal-Clear Post-Validation Action Buttons */}
+            {rom.valid && (
+              <div className="space-y-3 border-t border-slate-800 pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-amber-300">
+                    ROM Ready. Choose how you want to play:
+                  </span>
+                  <span className="font-mono text-[11px] text-slate-400">
+                    WASM Runtime Shell ready for buus-engine hot-swap
+                  </span>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={handleStartPreview}
+                    className="flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-amber-400 to-amber-600 px-5 py-3 text-sm font-extrabold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:brightness-110"
+                  >
+                    <Play className="h-4 w-4 fill-current" />
+                    Start Game Preview (60 FPS)
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={packingObb}
+                    onClick={handlePackAndDownloadObb}
+                    className="flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-emerald-400/60 bg-emerald-500/15 px-5 py-3 text-sm font-extrabold text-emerald-300 transition hover:bg-emerald-500/25 disabled:opacity-60"
+                  >
+                    <Package className="h-4 w-4" />
+                    {packingObb ? "Packing Stored-ZIP .obb..." : "Pack & Download Android .obb"}
+                  </button>
+                </div>
+
+                {packedObb && (
+                  <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-100">
+                    <div className="flex flex-wrap items-center justify-between gap-2 font-bold">
+                      <span className="inline-flex items-center gap-1.5 text-emerald-300">
+                        <Smartphone className="h-4 w-4" />
+                        Packed &amp; Downloaded {packedObb.filename}
+                      </span>
+                      <span className="font-mono text-[11px] text-emerald-200">
+                        {packedObb.entryCount} stored-ZIP entries •{" "}
+                        {(packedObb.obbBytes.length / 1024).toFixed(1)} KB •{" "}
+                        {packedObb.engineMode === "rust-wasm" ? "Rust WASM CRC-32" : "JS CRC-32"}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-300">
+                      On Android, open LogMMO and tap <strong>Import .obb</strong> (or copy{" "}
+                      <code className="text-emerald-300">{OBB_FILENAME}</code> into{" "}
+                      <code className="text-slate-200">/Android/obb/com.logmmo.client/</code>).
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
       </section>
