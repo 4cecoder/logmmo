@@ -534,6 +534,8 @@ pub struct FieldScene {
     /// The list-0 entry accessor 79 last spawned for each script slot, so accessor 143 can find the
     /// object of a slot.
     pub(crate) slot_spawns: BTreeMap<i32, usize>,
+    pub(crate) last_slot_positions: BTreeMap<i32, (i32, i32)>,
+    pub(crate) last_profile_positions: BTreeMap<u16, (i32, i32)>,
     /// The opponent's HP bar while it is on screen (accessor 143).
     pub(crate) opponent_bar: Option<OpponentBar>,
     /// The zones of every area (list E, `zone_triggers`).
@@ -775,6 +777,8 @@ impl FieldScene {
             pending_defeat: None,
             pending_door_package: None,
             slot_spawns: BTreeMap::new(),
+            last_slot_positions: BTreeMap::new(),
+            last_profile_positions: BTreeMap::new(),
             opponent_bar: None,
             zones,
             zone_packages,
@@ -1143,33 +1147,71 @@ impl FieldScene {
         object.gate = None;
         object.visible = true;
         object.placed = true;
-        let live_pos = override_pos.or_else(|| {
-            if spawn.factory == Factory::FieldObject && object.enemy.is_some() {
-                let npc_slot = buus_formats::cutscene_actors::slot_of_profile(object.profile)?;
+        let profile_slot = buus_formats::cutscene_actors::slot_of_profile(object.profile);
+        let assigned_slot = if spawn.factory == Factory::PositionedSprite || object.enemy.is_some()
+        {
+            profile_slot
+        } else {
+            None
+        };
+        let profile_key = u16::try_from(object.profile).ok();
+        let live_pos = override_pos
+            .or_else(|| {
+                let slot = assigned_slot?;
                 self.objects
                     .iter()
-                    .find(|o| {
-                        o.slot == Some(npc_slot) && o.placed && o.visible && o.enemy.is_none()
-                    })
+                    .find(|o| o.slot == Some(slot) && o.placed)
                     .map(FieldObject::pixels)
-            } else {
-                None
-            }
-        });
+                    .or_else(|| self.last_slot_positions.get(&slot).copied())
+            })
+            .or_else(|| {
+                if spawn.factory == Factory::FieldObject && object.enemy.is_some() {
+                    let npc_slot = profile_slot?;
+                    self.objects
+                        .iter()
+                        .find(|o| {
+                            o.slot == Some(npc_slot) && o.placed && o.visible && o.enemy.is_none()
+                        })
+                        .map(FieldObject::pixels)
+                        .or_else(|| self.last_slot_positions.get(&npc_slot).copied())
+                } else {
+                    None
+                }
+            })
+            .or_else(|| {
+                if spawn.factory == Factory::FieldObject && object.enemy.is_some() {
+                    profile_key.and_then(|p| self.last_profile_positions.get(&p).copied())
+                } else {
+                    None
+                }
+            });
         if let Some((ox, oy)) = live_pos {
             object.position = (ox << POSITION_SHIFT, oy << POSITION_SHIFT);
-            // Replace any cutscene NPC copy of this boss's profile so only the live boss stands in-ring.
+            if let Some(slot) = assigned_slot {
+                self.last_slot_positions.insert(slot, (ox, oy));
+            }
+            if let Some(pk) = profile_key {
+                self.last_profile_positions.insert(pk, (ox, oy));
+            }
+            // Replace any cutscene NPC copy or previous boss phase so only the active boss stands in-ring.
             let boss_profile = object.profile;
             self.objects.retain(|existing| {
-                !(existing.slot.is_some() && existing.profile == boss_profile && existing.enemy.is_none())
+                let is_npc_copy = existing.slot.is_some()
+                    && existing.profile == boss_profile
+                    && existing.enemy.is_none();
+                let is_same_slot_boss = assigned_slot.is_some()
+                    && existing.slot == assigned_slot
+                    && existing.enemy.is_some();
+                !(is_npc_copy || is_same_slot_boss)
             });
+        }
+        if let Some(slot) = assigned_slot {
+            object.slot = Some(slot);
         }
         if spawn.factory == Factory::PositionedSprite {
             object.script_spawned = true;
-            let slot_id = buus_formats::cutscene_actors::slot_of_profile(object.profile);
-            object.slot = slot_id;
             // If the script already queued commands on this slot before spawning, place that actor in-place.
-            if let Some(slot) = slot_id
+            if let Some(slot) = assigned_slot
                 && let Some(existing) = self.objects.iter_mut().find(|o| o.slot == Some(slot))
             {
                 if !existing.placed {
@@ -1178,8 +1220,20 @@ impl FieldScene {
                 existing.placed = true;
                 existing.visible = true;
                 existing.gate = None;
+                let pos = existing.pixels();
+                self.last_slot_positions.insert(slot, pos);
+                if let Some(pk) = profile_key {
+                    self.last_profile_positions.insert(pk, pos);
+                }
                 return Ok(true);
             }
+        }
+        let final_pos = object.pixels();
+        if let Some(slot) = object.slot {
+            self.last_slot_positions.insert(slot, final_pos);
+        }
+        if let Some(pk) = profile_key {
+            self.last_profile_positions.insert(pk, final_pos);
         }
         // Deduplicate: never stack multiple active copies of the same list-0 boss/enemy entry.
         // PositionedSprite entries keep FIELD_MADE_PLACEMENT (-1) and are deduplicated by slot above.
@@ -1208,6 +1262,8 @@ impl FieldScene {
         // The bar object and the slots' spawn nodes are in the area's object list, which the load clears.
         self.opponent_bar = None;
         self.slot_spawns.clear();
+        self.last_slot_positions.clear();
+        self.last_profile_positions.clear();
         let (setup, collision, objects, _, mut camera) = enter_map(
             &self.bundle,
             &self.talk,
@@ -2221,6 +2277,35 @@ impl FieldScene {
             }
             if FieldButtons::press_action(input, FieldButtons::CYCLE).is_some() {
                 self.cycle_technique();
+            }
+            // Stationary R-button Super Saiyan transform/revert shortcut (Android Flare orb + macOS R):
+            if input.just_pressed(GameButton::R)
+                && !input.held(FieldButtons::TECHNIQUE)
+                && held_direction(input, self.direction).is_none()
+                && self
+                    .area_music
+                    .techniques_enabled(self.key.group, self.key.area_id)
+            {
+                let has_ssj_unlocked = self.state.leader_record().is_some_and(|record| {
+                    record.techniques().iter().any(|&tech_id| {
+                        matches!(
+                            self.techniques.get(tech_id).map(|entry| entry.controller()),
+                            Some(Controller::Transform(TransformKind::SuperSaiyan))
+                        )
+                    })
+                });
+                let target_kind = match self.transformation.active_form() {
+                    Some(TransformKind::SuperSaiyan3) => Some(TransformKind::SuperSaiyan3),
+                    Some(TransformKind::SuperSaiyan) => Some(TransformKind::SuperSaiyan),
+                    None if has_ssj_unlocked => Some(TransformKind::SuperSaiyan),
+                    _ => None,
+                };
+                if let Some(kind) = target_kind {
+                    let ki_u32 = u32::from(self.stats.ki);
+                    if self.transformation.toggle(kind, ki_u32).is_ok() {
+                        self.pending_sfx.push(45);
+                    }
+                }
             }
             input
         };
@@ -3708,6 +3793,12 @@ impl FieldScene {
         let mut drops = Vec::new();
         for object in self.objects.iter_mut().filter(|object| object.defeated) {
             let (ox, oy) = object.pixels();
+            if let Some(slot) = object.slot {
+                self.last_slot_positions.insert(slot, (ox, oy));
+            }
+            if let Ok(pk) = u16::try_from(object.profile) {
+                self.last_profile_positions.insert(pk, (ox, oy));
+            }
             bursts.push(DefeatBurst {
                 x: ox,
                 y: oy,
