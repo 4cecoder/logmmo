@@ -38,6 +38,8 @@ data class LauncherUiState(
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(LauncherUiState())
     val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
+    private val updateLock = Any()
+    private var pendingInstallCallback: ((File) -> Unit)? = null
 
     companion object {
         val OBB_FILENAME: String
@@ -53,44 +55,106 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun checkForUpdates() {
         viewModelScope.launch(Dispatchers.IO) {
-            val update = runCatching { UpdateManager.checkForUpdate() }.getOrNull()
-            if (update != null) {
-                _uiState.update { it.copy(availableUpdate = update) }
-            }
+            val update = runCatching { UpdateManager.checkForUpdate() }.getOrNull() ?: return@launch
+            _uiState.update { it.copy(availableUpdate = update) }
+            prestageUpdate(update, userInitiated = false)
         }
     }
 
-    fun downloadUpdate(onReadyToInstall: (File) -> Unit) {
-        val update = _uiState.value.availableUpdate ?: return
-        if (_uiState.value.downloadingUpdate) return
-        viewModelScope.launch(Dispatchers.IO) {
-            _uiState.update {
-                it.copy(
-                    downloadingUpdate = true,
-                    updateProgress = 0.02f,
-                    statusText = "Downloading LogMMO v${update.version}...",
-                    errorText = null,
-                )
+    fun installOrDownloadUpdate(onReadyToInstall: (File) -> Unit) {
+        val update: AvailableUpdate
+        val immediateFile: File?
+        val alreadyDownloading: Boolean
+        synchronized(updateLock) {
+            val state = _uiState.value
+            update = state.availableUpdate ?: return
+            val staged = state.readyUpdateApkPath?.let(::File)?.takeIf { it.isFile }
+            if (staged != null) {
+                immediateFile = staged
+                alreadyDownloading = false
+            } else {
+                immediateFile = null
+                _uiState.update { it.copy(readyUpdateApkPath = null) }
+                pendingInstallCallback = onReadyToInstall
+                alreadyDownloading = state.downloadingUpdate
             }
-            runCatching {
-                UpdateManager.downloadAndVerifyApk(getApplication(), update) { p ->
-                    _uiState.update { it.copy(updateProgress = p) }
-                }
-            }.onSuccess { apkFile ->
+        }
+        if (immediateFile != null) {
+            onReadyToInstall(immediateFile)
+            return
+        }
+        if (alreadyDownloading) {
+            _uiState.update { it.copy(statusText = "Finishing LogMMO v${update.version}...") }
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            prestageUpdate(update, userInitiated = true)
+        }
+    }
+
+    fun downloadUpdate(onReadyToInstall: (File) -> Unit) = installOrDownloadUpdate(onReadyToInstall)
+
+    private fun prestageUpdate(update: AvailableUpdate, userInitiated: Boolean) {
+        val ctx = getApplication<Application>()
+        UpdateManager.cachedVerifiedApk(ctx, update)?.let { cachedApk ->
+            val pending = synchronized(updateLock) {
                 _uiState.update {
                     it.copy(
                         downloadingUpdate = false,
                         updateProgress = 1f,
-                        readyUpdateApkPath = apkFile.absolutePath,
-                        statusText = "LogMMO v${update.version} verified (SHA-256 OK)!",
+                        readyUpdateApkPath = cachedApk.absolutePath,
                     )
                 }
-                onReadyToInstall(apkFile)
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(
+                val cb = pendingInstallCallback
+                pendingInstallCallback = null
+                cb
+            }
+            pending?.invoke(cachedApk)
+            return
+        }
+
+        _uiState.update { state ->
+            state.copy(
+                downloadingUpdate = true,
+                updateProgress = 0.02f,
+                readyUpdateApkPath = null,
+                statusText = if (userInitiated) "Downloading LogMMO v${update.version}..." else state.statusText,
+                errorText = if (userInitiated) null else state.errorText,
+            )
+        }
+        runCatching {
+            UpdateManager.downloadAndVerifyApk(ctx, update) { p ->
+                _uiState.update { it.copy(updateProgress = p) }
+            }
+        }.onSuccess { apkFile ->
+            val pending = synchronized(updateLock) {
+                _uiState.update { state ->
+                    state.copy(
                         downloadingUpdate = false,
-                        errorText = "Update failed: ${err.message}",
+                        updateProgress = 1f,
+                        readyUpdateApkPath = apkFile.absolutePath,
+                        statusText = if (userInitiated) {
+                            "LogMMO v${update.version} verified (SHA-256 OK)!"
+                        } else {
+                            state.statusText
+                        },
+                    )
+                }
+                val cb = pendingInstallCallback
+                pendingInstallCallback = null
+                cb
+            }
+            pending?.invoke(apkFile)
+        }.onFailure { err ->
+            synchronized(updateLock) {
+                val hadPending = pendingInstallCallback != null
+                pendingInstallCallback = null
+                _uiState.update { state ->
+                    state.copy(
+                        downloadingUpdate = false,
+                        updateProgress = 0f,
+                        readyUpdateApkPath = null,
+                        errorText = if (userInitiated || hadPending) "Update failed: ${err.message}" else state.errorText,
                     )
                 }
             }
