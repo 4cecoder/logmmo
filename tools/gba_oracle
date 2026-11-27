@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+exec env DYLD_LIBRARY_PATH="/opt/homebrew/opt/ffmpeg@8/lib${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" "$(cd "$(dirname "$0")" && pwd)/gba_oracle.bin" "$@"

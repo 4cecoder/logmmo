@@ -1,0 +1,9 @@
+[package]
+name = "buus-tools"
+description = "Analysis and extraction tools for the Buu's Fury port (these may read the ROM; the game never does)"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+buus-formats.workspace = true
+serde_json.workspace = true
