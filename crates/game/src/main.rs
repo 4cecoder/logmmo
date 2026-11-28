@@ -18,6 +18,10 @@ use buus_fury_pc::field_screen::{FieldScene, render_field, tick_field};
 use buus_fury_pc::game_text::GameText;
 use buus_fury_pc::gameplay::GameImage;
 use buus_fury_pc::hot_reload::{AssetHotReloader, tick_hot_reload};
+use buus_fury_pc::launcher_byor::{
+    ByorLauncherState, assets_are_ready, default_launcher_config_path, render_byor_launcher,
+    setup_byor_screen, tick_byor_launcher,
+};
 use buus_fury_pc::gba::{FRAME_HEIGHT, FRAME_WIDTH, indexed_pixels_to_rgba};
 use buus_fury_pc::map_render::{
     TILE_SIDE_PIXELS, VIEW_HEIGHT_PIXELS, VIEW_WIDTH_PIXELS, max_screenblock_scroll_tiles,
@@ -39,10 +43,14 @@ use buus_fury_pc::sfx::{PlaySfx, SfxLevel, play_sound_effects};
 use buus_fury_pc::sleep_screen::{SleepFlow, render_sleep, tick_sleep};
 use buus_fury_pc::soundtrack::{Soundtrack, TITLE_SONG, update_soundtrack};
 use buus_fury_pc::updater::{UpdateChecker, render_update_banner, tick_update_checker};
+use logmmo_discord::rpc::{DiscordRpcClient, PresenceUpdate, area_display_name};
 use std::collections::HashSet;
 use std::error::Error;
 use std::fs;
 use std::path::PathBuf;
+
+#[derive(Resource)]
+struct DiscordRpcResource(DiscordRpcClient);
 
 #[derive(Resource, Default)]
 struct AudioAssetPath(Option<String>);
@@ -253,6 +261,16 @@ fn main() -> Result<(), Box<dyn Error>> {
         app.insert_resource(frame)
             .add_systems(Startup, setup_rom_map)
             .add_systems(Update, (pan_rom_map, cycle_rom_map_component).chain());
+    } else if !assets_are_ready(&assets_dir) {
+        let byor_state =
+            ByorLauncherState::discover(assets_dir.clone(), default_launcher_config_path());
+        app.insert_resource(DiscordRpcResource(DiscordRpcClient::spawn()))
+            .insert_resource(byor_state)
+            .add_systems(Startup, setup_byor_screen)
+            .add_systems(
+                Update,
+                (tick_byor_launcher, render_byor_launcher, tick_discord_rpc).chain(),
+            );
     } else {
         let save = SaveStore::open(default_save_path());
         // An unreadable or invalid options record falls back to the defaults (`options_load`).
@@ -310,9 +328,13 @@ fn main() -> Result<(), Box<dyn Error>> {
             .insert_resource(PlayerInput::default())
             .insert_resource(BugOverlay::new(PathBuf::from("qa_bugs")))
             .insert_resource(UpdateChecker::default())
+            .insert_resource(DiscordRpcResource(DiscordRpcClient::spawn()))
             .insert_resource(Time::<Fixed>::from_hz(60.0))
             .add_systems(Startup, setup_game)
-            .add_systems(Update, (poll_bug_overlay_input, tick_update_checker))
+            .add_systems(
+                Update,
+                (poll_bug_overlay_input, tick_update_checker, tick_discord_rpc),
+            )
             .add_systems(
                 FixedUpdate,
                 (
@@ -354,6 +376,26 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     app.run();
     Ok(())
+}
+
+fn tick_discord_rpc(
+    mut rpc: ResMut<DiscordRpcResource>,
+    screen: Option<Res<Screen>>,
+    field: Option<Res<FieldScene>>,
+) {
+    let update = match (screen.as_deref(), field.as_deref()) {
+        (Some(Screen::Menus | Screen::SaveSelect) | None, _) => PresenceUpdate::title_or_setup(),
+        (Some(_), Some(scene)) => {
+            let character = scene.leader_character_name();
+            let is_ssj = scene.is_super_saiyan();
+            let level = scene.player_level();
+            let map = scene.map_key();
+            let area = area_display_name(map.group, map.area_id);
+            PresenceUpdate::in_game(character, is_ssj, level, &area)
+        }
+        (Some(_), None) => PresenceUpdate::title_or_setup(),
+    };
+    rpc.0.set_presence(update);
 }
 
 fn report_window_close(

@@ -2726,6 +2726,34 @@ impl FieldScene {
         self.combat.level_from_xp(self.stats.exp)
     }
 
+    /// Human-readable display name of the active field leader (for HUD / Discord Rich Presence).
+    pub fn leader_character_name(&self) -> &'static str {
+        if let Some(ch) = buus_formats::coop::PlayableCharacter::from_index(usize::from(
+            self.state.leader(),
+        )) {
+            return ch.display_name();
+        }
+        match self.state.leader_character() {
+            Some(2) => "Goku",
+            Some(10) => "Gohan",
+            Some(19) => "Vegeta",
+            Some(21) => "Goten",
+            Some(26) => "Trunks",
+            Some(31) => "Gotenks",
+            Some(39) => "Vegito",
+            Some(41) => "Hercule",
+            _ => "Z-Fighter",
+        }
+    }
+
+    /// Returns true while the active player is transformed into Super Saiyan (SSJ or SSJ3).
+    pub fn is_super_saiyan(&self) -> bool {
+        matches!(
+            self.transformation.active_form(),
+            Some(TransformKind::SuperSaiyan | TransformKind::SuperSaiyan3)
+        )
+    }
+
     /// Switches the local field leader to `character`'s party record for LAN co-op, saving the
     /// previous leader's live stats back to `GameState` first.
     pub fn set_coop_character(&mut self, character: buus_formats::coop::PlayableCharacter) {
