@@ -1987,6 +1987,44 @@ impl FieldScene {
         (total, enemies, dups)
     }
 
+    /// Returns active visible enemies as `(profile, slot, placement, pixels, hp, counter_max)`.
+    pub(crate) fn active_enemies_telemetry(
+        &self,
+    ) -> Vec<(usize, Option<i32>, i32, (i32, i32), u32, u32)> {
+        self.objects
+            .iter()
+            .filter_map(|o| {
+                if !o.is_present(&self.state, &self.gates) || !o.visible || !o.placed {
+                    return None;
+                }
+                let (enemy, _) = o.enemy.as_ref()?;
+                Some((
+                    o.profile,
+                    o.slot,
+                    o.placement,
+                    o.pixels(),
+                    enemy.hp,
+                    enemy.counter_max,
+                ))
+            })
+            .collect()
+    }
+
+    /// Sets active visible enemy HP counters for deterministic QA phase transitions.
+    pub(crate) fn set_active_enemy_hp(&mut self, hp: u32) -> usize {
+        let mut updated = 0usize;
+        for o in &mut self.objects {
+            if !o.is_present(&self.state, &self.gates) || !o.visible || !o.placed {
+                continue;
+            }
+            if let Some((enemy, _)) = o.enemy.as_mut() {
+                enemy.hp = hp;
+                updated += 1;
+            }
+        }
+        updated
+    }
+
     /// Returns current dynamic map-layer visibility flags for debug/parity telemetry.
     pub fn debug_map_layers(&self) -> &[bool] {
         &self.map_layer_visible
@@ -3889,7 +3927,7 @@ impl FieldScene {
 
     /// The state the cutscene screen runs from: the field's state with the active record's live values
     /// (HP, Ki, experience) written in, so a sequence reads the current stats.
-    fn state_for_cutscene(&self) -> GameState {
+    pub(crate) fn state_for_cutscene(&self) -> GameState {
         let mut state = self.state.clone();
         if let Some(record) = state.records.get_mut(usize::from(state.active_record)) {
             sync_live_stats(record, &self.stats);
