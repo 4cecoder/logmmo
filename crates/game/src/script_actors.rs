@@ -361,6 +361,7 @@ impl FieldScene {
     /// calls it every frame, so the lists keep running after the script has ended.
     pub(crate) fn step_script_lists(&mut self) {
         self.anim_tick = self.anim_tick.wrapping_add(1);
+        self.tick_cutscene_transient_fx();
         self.sync_players();
         let (player_x, player_y) = self.player_pixels();
         let mut targets = slot_positions(&self.objects);

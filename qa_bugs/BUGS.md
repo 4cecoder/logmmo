@@ -7,7 +7,7 @@ Agents: run `uv run python scripts/bugs.py fix <BUG-ID> "<resolution>"` to clear
 
 _No open bugs._
 
-## Fixed / Cleared (24)
+## Fixed / Cleared (25)
 
 - [x] **BUG-0001** `[BUG]` can't get to the inventory menu on pc -> _Extracted header+0x04 256-byte palette_remap tables across all 65 palette-shifted profiles in sprite_extract.rs and extract-sprites.rs (a43112c), preserving King Yemma 96x64 multi-OAM sprites_
 - [x] **BUG-0002** `[BUG]` when i open a chest character doesn't raise the item above head like it does in rom -> _Triggered SupplyPickupEffect overhead item-raise celebration (slot 12 + floating glowing item + sparkles) on chest pickups_
@@ -33,3 +33,4 @@ _No open bugs._
 - [x] **BUG-0022** `[BUG]` somehow instantly gets most of my health taken without seeing a proper hit animation on player and player reads instead of death animation -> _Switched defeat knockdown and player damage flinch to BONK_SLOT=9 (instead of Gohan's reading-book slot 8) and added GBA invulnerability blink during invuln_frames_
 - [x] **BUG-0023** `[BUG]` i cant hit the bazooka guy -> _Allowed ObjectRole::Unknown FieldObjects with HP counters (e.g. Bazooka enemy type 75 in 2,14,1) to spawn as hittable enemies_
 - [x] **BUG-0024** `[BUG]` doesn't change into great sayaiman or something or golden hair idk but scene stops and sprites all freeze idk how to continue and finish the scene -> _Added pending_defeat_queue (VecDeque) so simultaneous scripted fighter defeats (e.g. both Satan City bank robbers killed by Electric Kamehameha -> packages 126 & 127) never drop the second defeat package_
+- [x] **BUG-0025** `[BUG]` freezes when defeating guys at bank -> _Added tick_cutscene_transient_fx() inside step_script_lists() so melee punch frames, screen shake, and defeat burst crosshairs finish cleanly during boss-defeat cutscenes like PKG 128, and added pkg_128_bank_robbers regression test_

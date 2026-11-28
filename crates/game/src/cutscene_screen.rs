@@ -2155,4 +2155,51 @@ mod tests {
         assert_eq!(play_minigame(true), Some(1), "the right answer wins");
         assert_eq!(play_minigame(false), Some(0), "a wrong answer loses");
     }
+
+    #[test]
+    fn pkg_128_bank_robbers_cutscene_completes_without_freezing() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets");
+        if !crate::launcher_byor::assets_are_ready(&assets) {
+            return;
+        }
+        let mut flow = CutsceneFlow::load(&assets).expect("cutscene flow loads");
+        let mut field = FieldScene::load_map(
+            &assets,
+            buus_formats::field_view::MapKey {
+                group: 3,
+                area_id: 1,
+                selector: 1,
+            },
+        )
+        .expect("map (3,1,1) loads");
+        let mut state = field.live_state().clone();
+        let _ = state.flags.set(16);
+        let _ = state.flags.set(17);
+        assert!(flow.start(128, state), "PKG 128 starts");
+        let mut input = GameInput::default();
+        let mut ended = false;
+        for frame in 0..4000 {
+            let bits = if frame % 4 == 0 {
+                buus_formats::input::GameButton::A.mask()
+            } else {
+                0
+            };
+            input.advance(bits);
+            let (done, _) = advance(&mut flow, &mut field, &input);
+            if done {
+                ended = true;
+                break;
+            }
+        }
+        assert!(
+            ended,
+            "PKG 128 froze! dialogue={} diag={:?} map={:?} script_busy={} camera_pan_busy={} warp={:?}",
+            flow.runner.as_ref().is_some_and(|r| r.dialogue().is_some()),
+            flow.diagnostics,
+            field.map_key(),
+            field.script_busy(),
+            field.camera_pan_busy(),
+            flow.warp,
+        );
+    }
 }

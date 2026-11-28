@@ -1,5 +1,5 @@
 {
-  "next_id": 25,
+  "next_id": 26,
   "bugs": [
     {
       "id": "BUG-0001",
@@ -1193,6 +1193,197 @@
       "created_at": 1795841642,
       "fixed_at": 1795841967,
       "resolution": "Added pending_defeat_queue (VecDeque) so simultaneous scripted fighter defeats (e.g. both Satan City bank robbers killed by Electric Kamehameha -> packages 126 & 127) never drop the second defeat package"
+    },
+    {
+      "id": "BUG-0025",
+      "status": "fixed",
+      "category": "BUG",
+      "note": "freezes when defeating guys at bank",
+      "screenshot": "shots/BUG-0025.png",
+      "save_snapshot": "saves/BUG-0025.eep",
+      "telemetry": {
+        "screen": "Cutscene",
+        "map": [
+          3,
+          1,
+          1
+        ],
+        "player_pixels": [
+          376,
+          88
+        ],
+        "hp": [
+          70,
+          85
+        ],
+        "ki": [
+          44,
+          85
+        ],
+        "active_technique": 6,
+        "zenie": 500,
+        "player_pose": [
+          4,
+          0
+        ],
+        "object_count": 5,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": [
+          false,
+          false,
+          false
+        ],
+        "details": {
+          "active_cutscene": {
+            "opponent_bar": null,
+            "pending_talk": null,
+            "pending_zone": null,
+            "script_busy": true
+          },
+          "build": {
+            "arch": "aarch64",
+            "os": "macos",
+            "version": "0.1.0-alpha.5"
+          },
+          "camera_and_bounds": {
+            "camera": [
+              263,
+              8
+            ],
+            "map_size": [
+              641,
+              241
+            ]
+          },
+          "leader": {
+            "active_form": "SuperSaiyan",
+            "character_id": 10,
+            "index": 1,
+            "name": "Gohan",
+            "portrait_id": 39,
+            "sprite_profile": 103,
+            "transform_phase": "Idle"
+          },
+          "player_timers": {
+            "bonk_frames": 0,
+            "defeat_active": false,
+            "entry_fade": false,
+            "invuln_frames": 0,
+            "melee_frames": 11,
+            "supply_pickup_id": null
+          },
+          "visible_objects": [
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                208,
+                112
+              ],
+              "profile": 195,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                112,
+                208
+              ],
+              "profile": 171,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 0,
+              "placement": -1,
+              "pos": [
+                0,
+                0
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 1,
+              "placement": -1,
+              "pos": [
+                24,
+                144
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 2,
+              "placement": -1,
+              "pos": [
+                152,
+                128
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": 6,
+              "pos": [
+                343,
+                94
+              ],
+              "profile": 60,
+              "slot": 70
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": 7,
+              "pos": [
+                339,
+                112
+              ],
+              "profile": 225,
+              "slot": 235
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                330,
+                121
+              ],
+              "profile": 194,
+              "slot": 204
+            }
+          ]
+        }
+      },
+      "created_at": 1795842058,
+      "fixed_at": 1795868547,
+      "resolution": "Added tick_cutscene_transient_fx() inside step_script_lists() so melee punch frames, screen shake, and defeat burst crosshairs finish cleanly during boss-defeat cutscenes like PKG 128, and added pkg_128_bank_robbers regression test"
     }
   ]
 }

@@ -2053,6 +2053,21 @@ impl FieldScene {
         updated
     }
 
+    /// Advances melee/shake/defeat-burst timers during cutscenes so a killing blow doesn't freeze
+    /// mid-punch with a stuck defeat burst crosshair on screen (`BUG-0025`).
+    pub(crate) fn tick_cutscene_transient_fx(&mut self) {
+        if self.melee_frames > 0 {
+            self.melee_frames -= 1;
+        }
+        if self.shake_frames > 0 {
+            self.shake_frames -= 1;
+        }
+        self.defeat_bursts.retain_mut(|b| {
+            b.frames_left = b.frames_left.saturating_sub(1);
+            b.frames_left > 0
+        });
+    }
+
     /// Returns current dynamic map-layer visibility flags for debug/parity telemetry.
     pub fn debug_map_layers(&self) -> &[bool] {
         &self.map_layer_visible
