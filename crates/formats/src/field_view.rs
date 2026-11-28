@@ -691,6 +691,39 @@ pub fn render_field_frame_viewport(
 ///
 /// # Errors
 /// Fails when the map, palettes, tile atlas, or layer grids cannot be loaded.
+/// Projects a World Map `(0, 50, 1)` ground point `(wx, wy)` onto the 2.5D perspective viewport
+/// centered on `(focus_x, focus_y)`. Returns `Some((sx, sy, inv_depth))` when visible below the
+/// sky horizon (`sy >= horizon_y`), where `inv_depth` is `1.0` at the player's ground anchor.
+pub fn world_map_project_25d(
+    wx: i32,
+    wy: i32,
+    focus_x: i32,
+    focus_y: i32,
+    vw: usize,
+    vh: usize,
+) -> Option<(i32, i32, f32)> {
+    let horizon_f = (vh as f32) * 0.30;
+    let anchor_sy = (vh as f32) * 0.64;
+    let k = (anchor_sy - horizon_f + 22.0) * 1.15;
+    let dy_world = (focus_y - wy) as f32;
+    // Invert: dy_world = (anchor_sy - sy) * ((anchor_sy - horizon_f + 22) / (sy - horizon_f + 22)) * 1.15
+    // Let u = sy - horizon_f + 22, u_a = anchor_sy - horizon_f + 22:
+    //   dy_world = (u_a - u) * (u_a / u) * 1.15  =>  u * (dy_world + 1.15 * u_a) = 1.15 * u_a^2
+    let u_a = anchor_sy - horizon_f + 22.0;
+    let denom = dy_world + k;
+    if denom <= 8.0 {
+        return None;
+    }
+    let u = (k * u_a) / denom;
+    let sy_f = horizon_f - 22.0 + u;
+    if sy_f < horizon_f - 2.0 || sy_f > (vh as f32) + 24.0 {
+        return None;
+    }
+    let depth = u_a / u.max(1.0);
+    let sx_f = (vw as f32) * 0.5 + ((wx - focus_x) as f32) / depth;
+    Some((sx_f.round() as i32, sy_f.round() as i32, 1.0 / depth))
+}
+
 /// Renders (and caches once in memory) a downsampled RGBA terrain thumbnail of Earth `(0, 50, 1)`
 /// from `world_map_ground.bin` for the World Map Capsule Corp radar minimap (zero per-frame alloc).
 pub fn render_world_map_minimap_rgba(
@@ -774,9 +807,10 @@ pub fn render_field_frame_viewport_masked(
         pixel.copy_from_slice(&backdrop);
     }
 
-    // World Map (0, 50, 1): render the full 448x320 (3584x2560 px) 8bpp affine Earth surface
-    // from `comp 2` (`nine_slot_grid` `0x082AC500`, BUG-0039) with an eye-friendly daylight
-    // softening filter, gentle atmospheric haze, and deep ocean outside world borders.
+    // World Map (0, 50, 1): TRUE 2.5D Perspective Horizon & DBZ Daylight Sky (`BUG-0040`).
+    // Top 30% renders a serene cerulean DBZ sky gradient + soft horizon cloud bank; bottom 70%
+    // projects the 448x320 (3584x2560 px) Earth surface from `comp 2` (`0x082AC500`) in smooth
+    // 2.5D perspective with bilinear sampling and atmospheric horizon fog (zero 1990s pixel shimmer).
     if key.group == crate::world_map::WORLD_MAP_GROUP
         && key.area_id == crate::world_map::WORLD_MAP_AREA_ID
         && let Some(grid) = bundle.world_map_ground()
@@ -785,11 +819,9 @@ pub fn render_field_frame_viewport_masked(
         const GRID_H: usize = 320;
         const WORLD_W: i32 = (GRID_W * 8) as i32;
         const WORLD_H: i32 = (GRID_H * 8) as i32;
-        const OCEAN_OUTSIDE: [u8; 4] = [28, 76, 138, 255];
+        const OCEAN_OUTSIDE: [u8; 4] = [32, 88, 156, 255];
 
-        // Precompute the 256-color RGBA palette once per frame + 3-row sliding sample buffer so
-        // every Earth pixel is looked up from the tile atlas ONCE (5x faster than 5-tap resampling).
-        let mut pal_rgba = [[28u8, 76, 138, 255]; 256];
+        let mut pal_rgba = [OCEAN_OUTSIDE; 256];
         for (i, slot) in pal_rgba.iter_mut().enumerate() {
             let off = i * 2;
             if off + 2 <= bg_palette.len() {
@@ -801,72 +833,119 @@ pub fn render_field_frame_viewport_masked(
         }
 
         let atlas_bytes = atlas.bytes.as_slice();
-        let fill_row = |wy: i32, dst_row: &mut [[u8; 4]]| {
-            if !(0..WORLD_H).contains(&wy) {
-                dst_row.fill(OCEAN_OUTSIDE);
-                return;
+        let horizon_y = (vh * 30 / 100).max(16);
+        let horizon_f = horizon_y as f32;
+        let anchor_sy = (vh as f32) * 0.64;
+        let u_a = anchor_sy - horizon_f + 22.0;
+        let focus_x = (camera.0 + (vw as i32) / 2) as f32;
+        let focus_y = (camera.1 + (vh as i32) / 2) as f32;
+        let half_w = (vw as f32) * 0.5;
+
+        // 1. Sky dome (`0..horizon_y`): rich DBZ cerulean zenith fading into sunlit horizon cyan
+        //    plus a soft distant horizon cloud band right along the rim.
+        let sky_h = horizon_y.max(1) as f32;
+        for sy in 0..horizon_y {
+            let t = (sy as f32) / sky_h; // 0.0 at zenith -> 1.0 at horizon
+            let sky_r = (36.0 + t * 136.0) as u8;
+            let sky_g = (112.0 + t * 116.0) as u8;
+            let sky_b = (212.0 + t * 42.0) as u8;
+            let out_row = &mut rgba[sy * vw * 4..(sy + 1) * vw * 4];
+            let cloud_band = if sy + 14 >= horizon_y {
+                (14 - (horizon_y - sy)) as i32 // 0..14 near horizon
+            } else {
+                0
+            };
+            for sx in 0..vw {
+                let mut r = sky_r;
+                let mut g = sky_g;
+                let mut b = sky_b;
+                if cloud_band > 0 {
+                    // Gentle parallax distant cloud bank silhouette along the horizon
+                    let wx_sky = (sx as i32 + (camera.0 >> 3)).rem_euclid(160);
+                    let ridge = 5 + ((wx_sky * 3 / 16) % 5) + (((wx_sky + 37) / 24) % 4);
+                    if cloud_band >= 14 - ridge {
+                        let mix = ((cloud_band - (14 - ridge)).min(6) * 28) as u16;
+                        r = ((u16::from(r) * (256 - mix) + 244 * mix) >> 8) as u8;
+                        g = ((u16::from(g) * (256 - mix) + 250 * mix) >> 8) as u8;
+                        b = ((u16::from(b) * (256 - mix) + 255 * mix) >> 8) as u8;
+                    }
+                }
+                let dst = sx * 4;
+                out_row[dst] = r;
+                out_row[dst + 1] = g;
+                out_row[dst + 2] = b;
+                out_row[dst + 3] = 255;
             }
+        }
+
+        // 2. 2.5D Perspective Earth Plane (`horizon_y..vh`) with fixed-point horizontal stepping,
+        //    gentle 2-tap horizontal anti-shimmer, and smooth atmospheric horizon fog.
+        for sy in horizon_y..vh {
+            let u = (sy as f32) - horizon_f + 22.0;
+            let depth = u_a / u;
+            let wy_f = focus_y - (anchor_sy - (sy as f32)) * depth * 1.15;
+            let wy = wy_f.floor() as i32;
+            let step_x_fp = (depth * 256.0) as i32;
+            let mut wx_fp = ((focus_x - half_w * depth) * 256.0) as i32;
+
+            // Smooth atmospheric horizon fog: 88% sky mist right at horizon -> 8% crisp daylight haze
+            // in the foreground so distant tiles blend smoothly into the sky without eye strain.
+            let dist_from_horizon = ((sy - horizon_y) as f32 / (vh - horizon_y).max(1) as f32).clamp(0.0, 1.0);
+            let fog_f = (1.0 - dist_from_horizon).powf(2.4) * 0.82 + 0.08;
+            let fog_w = (fog_f * 256.0) as u32;
+            let inv_fog = 256 - fog_w;
+
+            let out_row = &mut rgba[sy * vw * 4..(sy + 1) * vw * 4];
+            if !(0..WORLD_H).contains(&wy) {
+                let r = ((u32::from(OCEAN_OUTSIDE[0]) * inv_fog + 168 * fog_w) >> 8) as u8;
+                let g = ((u32::from(OCEAN_OUTSIDE[1]) * inv_fog + 222 * fog_w) >> 8) as u8;
+                let b = ((u32::from(OCEAN_OUTSIDE[2]) * inv_fog + 252 * fog_w) >> 8) as u8;
+                for px in out_row.as_chunks_mut::<4>().0 {
+                    *px = [r, g, b, 255];
+                }
+                continue;
+            }
+
             let ty = (wy as usize) >> 3;
             let py = ((wy as usize) & 7) << 3;
             let row_base = ty * GRID_W;
-            let x0 = camera.0 - 1;
-            for (i, px_slot) in dst_row.iter_mut().enumerate() {
-                let wx = x0 + i as i32;
-                if !(0..WORLD_W).contains(&wx) {
-                    *px_slot = OCEAN_OUTSIDE;
-                } else {
-                    let tx = (wx as usize) >> 3;
-                    let px = (wx as usize) & 7;
-                    let tile_idx = usize::from(grid[row_base + tx]);
-                    let pal_idx = usize::from(
-                        atlas_bytes.get((tile_idx << 6) + py + px).copied().unwrap_or(0),
-                    );
-                    *px_slot = pal_rgba[pal_idx];
-                }
-            }
-        };
-
-        let row_len = vw + 2;
-        let mut prev_row = vec![OCEAN_OUTSIDE; row_len];
-        let mut curr_row = vec![OCEAN_OUTSIDE; row_len];
-        let mut next_row = vec![OCEAN_OUTSIDE; row_len];
-        fill_row(camera.1 - 1, &mut prev_row);
-        fill_row(camera.1, &mut curr_row);
-
-        let half_w = (vw as i32).max(1) / 2;
-        let half_h = (vh as i32).max(1) / 2;
-        // Precompute horizontal squared-distance term once per frame.
-        let mut dx_sq = vec![0i32; vw];
-        for (sx, slot) in dx_sq.iter_mut().enumerate() {
-            let dx_norm = ((sx as i32 - half_w).abs() * 256) / half_w.max(1);
-            *slot = dx_norm * dx_norm;
-        }
-
-        for sy in 0..vh {
-            fill_row(camera.1 + sy as i32 + 1, &mut next_row);
-            let dy_norm = ((sy as i32 - half_h).abs() * 256) / half_h.max(1);
-            let dy_sq = dy_norm * dy_norm;
-            let out_row = &mut rgba[sy * vw * 4..(sy + 1) * vw * 4];
             for sx in 0..vw {
-                let c = curr_row[sx + 1];
-                let l = curr_row[sx];
-                let r = curr_row[sx + 2];
-                let u = prev_row[sx + 1];
-                let d = next_row[sx + 1];
-                // L1-cache-hot 5-tap eye-comfort anti-shimmer blend + 10% daylight sky haze + vignette.
-                let rr = (((u32::from(c[0]) * 4 + u32::from(l[0]) + u32::from(r[0]) + u32::from(u[0]) + u32::from(d[0])) >> 3) * 230 + 110 * 26) >> 8;
-                let gg = (((u32::from(c[1]) * 4 + u32::from(l[1]) + u32::from(r[1]) + u32::from(u[1]) + u32::from(d[1])) >> 3) * 230 + 168 * 26) >> 8;
-                let bb = (((u32::from(c[2]) * 4 + u32::from(l[2]) + u32::from(r[2]) + u32::from(u[2]) + u32::from(d[2])) >> 3) * 230 + 228 * 26) >> 8;
-                let dist_sq = (dx_sq[sx] + dy_sq) >> 8;
-                let vig = (256 - ((dist_sq - 140).max(0) * 28 / 372)).clamp(220, 256) as u32;
+                let wx0 = wx_fp >> 8;
+                let frac = (wx_fp & 0xFF) as u32;
+                wx_fp += step_x_fp;
+
+                let c0 = if (0..WORLD_W).contains(&wx0) {
+                    let tx = (wx0 as usize) >> 3;
+                    let px = (wx0 as usize) & 7;
+                    let tile_idx = usize::from(grid[row_base + tx]);
+                    pal_rgba[usize::from(
+                        atlas_bytes.get((tile_idx << 6) + py + px).copied().unwrap_or(0),
+                    )]
+                } else {
+                    OCEAN_OUTSIDE
+                };
+                let wx1 = wx0 + 1;
+                let c1 = if (0..WORLD_W).contains(&wx1) {
+                    let tx = (wx1 as usize) >> 3;
+                    let px = (wx1 as usize) & 7;
+                    let tile_idx = usize::from(grid[row_base + tx]);
+                    pal_rgba[usize::from(
+                        atlas_bytes.get((tile_idx << 6) + py + px).copied().unwrap_or(0),
+                    )]
+                } else {
+                    OCEAN_OUTSIDE
+                };
+                let inv_f = 256 - frac;
+                let br = (u32::from(c0[0]) * inv_f + u32::from(c1[0]) * frac) >> 8;
+                let bg = (u32::from(c0[1]) * inv_f + u32::from(c1[1]) * frac) >> 8;
+                let bb = (u32::from(c0[2]) * inv_f + u32::from(c1[2]) * frac) >> 8;
+
                 let dst = sx * 4;
-                out_row[dst] = ((rr * vig) >> 8) as u8;
-                out_row[dst + 1] = ((gg * vig) >> 8) as u8;
-                out_row[dst + 2] = ((bb * vig) >> 8) as u8;
+                out_row[dst] = ((br * inv_fog + 168 * fog_w) >> 8) as u8;
+                out_row[dst + 1] = ((bg * inv_fog + 222 * fog_w) >> 8) as u8;
+                out_row[dst + 2] = ((bb * inv_fog + 252 * fog_w) >> 8) as u8;
                 out_row[dst + 3] = 255;
             }
-            std::mem::swap(&mut prev_row, &mut curr_row);
-            std::mem::swap(&mut curr_row, &mut next_row);
         }
         return Ok(rgba);
     }

@@ -222,6 +222,11 @@ const PICKUP_CELEBRATE_SLOT: usize = 12;
 const TRANSFORM_SLOT: usize = 10;
 /// Exact GBA ROM Super Saiyan revert / power-down animation slot (slot 11 on SSJ profiles).
 const REVERT_SLOT: usize = 11;
+/// GBA World Map flight poses (visually verified on Gohan profile 97):
+/// `13` = upright airborne hover, `14` = horizontal DBZ cruise flight, `15` = forward boost flight.
+const FLY_HOVER_SLOT: usize = 13;
+const FLY_CRUISE_SLOT: usize = 14;
+const FLY_BOOST_SLOT: usize = 15;
 /// Power-up transformation aura burst SFX bank entry (`sfx_045.wav`).
 const TRANSFORM_SFX: usize = 45;
 /// Minimum pixel separation between active enemies so chasing enemies fan out instead of clumping.
@@ -2281,6 +2286,18 @@ impl FieldScene {
                 4 + usize::from(self.melee_combo),
                 usize::from((MELEE_FRAMES - self.melee_frames) / 3).min(3),
             ),
+            None if self.key.group == buus_formats::world_map::WORLD_MAP_GROUP
+                && self.key.area_id == buus_formats::world_map::WORLD_MAP_AREA_ID =>
+            {
+                let frame = usize::try_from((self.anim_tick / 8) % 2).unwrap_or(0);
+                if self.running && self.walking {
+                    (FLY_BOOST_SLOT, frame)
+                } else if self.walking {
+                    (FLY_CRUISE_SLOT, frame)
+                } else {
+                    (FLY_HOVER_SLOT, frame)
+                }
+            }
             None if self.running && self.walking => (RUN_SLOT, WALK_CYCLE[self.walk_index]),
             None if self.walking => (WALK_SLOT, WALK_CYCLE[self.walk_index]),
             None => (IDLE_SLOT, 0),
@@ -3284,9 +3301,10 @@ impl FieldScene {
         let is_world_map = self.key.group == buus_formats::world_map::WORLD_MAP_GROUP
             && self.key.area_id == buus_formats::world_map::WORLD_MAP_AREA_ID;
         if is_world_map {
-            // Draw soft pulsing landing beacons on the Earth surface for every unlocked city/zone.
+            let focus_x = camera.0 + (vw as i32) / 2;
+            let focus_y = camera.1 + (vh as i32) / 2;
+            // Draw soft pulsing landing beacons projected onto the 2.5D Earth plane for unlocked cities.
             let pulse = ((self.anim_tick / 6) % 4) as i32;
-            let ring_r = 9 + pulse;
             for zone in &self.world_map_zones.landings {
                 if zone.activation != 0
                     && !self.gates.passes(
@@ -3296,39 +3314,48 @@ impl FieldScene {
                 {
                     continue;
                 }
-                let cx = (i32::from(zone.rect.x0) + i32::from(zone.rect.x1)) / 2 - camera.0;
-                let cy = (i32::from(zone.rect.y0) + i32::from(zone.rect.y1)) / 2 - camera.1;
-                if cx < -32 || cx > (vw as i32) + 32 || cy < -32 || cy > (vh as i32) + 32 {
+                let wx = (i32::from(zone.rect.x0) + i32::from(zone.rect.x1)) / 2;
+                let wy = (i32::from(zone.rect.y0) + i32::from(zone.rect.y1)) / 2;
+                let Some((cx, cy, inv_depth)) =
+                    buus_formats::field_view::world_map_project_25d(wx, wy, focus_x, focus_y, vw, vh)
+                else {
+                    continue;
+                };
+                if cx < -32 || cx > (vw as i32) + 32 {
                     continue;
                 }
+                let ring_r = (((9 + pulse) as f32) * inv_depth).round().clamp(4.0, 22.0) as i32;
+                let ring_h = (ring_r / 2).max(2);
                 let hovered = zone.rect.contains(player_x, player_y);
                 let glow = if hovered {
-                    [52, 236, 168, 92]
+                    [52, 236, 168, 108]
                 } else {
-                    [251, 204, 72, 68]
+                    [251, 204, 72, 76]
                 };
                 let rim = if hovered {
-                    [110, 255, 204, 210]
+                    [110, 255, 204, 225]
                 } else {
-                    [255, 224, 112, 175]
+                    [255, 224, 112, 190]
                 };
-                blend_rect_in(&mut frame, vw, vh, cx - ring_r, cy - ring_r / 2, ring_r * 2, ring_r, glow);
-                blend_rect_in(&mut frame, vw, vh, cx - ring_r, cy - ring_r / 2, ring_r * 2, 1, rim);
-                blend_rect_in(&mut frame, vw, vh, cx - ring_r, cy + ring_r / 2, ring_r * 2, 1, rim);
+                blend_rect_in(&mut frame, vw, vh, cx - ring_r, cy - ring_h, ring_r * 2, ring_h * 2, glow);
+                blend_rect_in(&mut frame, vw, vh, cx - ring_r, cy - ring_h, ring_r * 2, 1, rim);
+                blend_rect_in(&mut frame, vw, vh, cx - ring_r, cy + ring_h, ring_r * 2, 1, rim);
                 blend_rect_in(&mut frame, vw, vh, cx - 2, cy - 1, 5, 3, rim);
             }
-            // Soft airborne ground shadow & Ki boost wake beneath the flying fighter.
+            // Soft airborne ground shadow on the 2.5D Earth surface + Ki boost wake behind the fighter.
             if player_x != 0 || player_y != 0 {
-                let sx = player_x - camera.0;
-                let sy = player_y - camera.1;
-                blend_rect_in(&mut frame, vw, vh, sx + 2, sy + 12, 12, 4, [8, 16, 32, 92]);
-                blend_rect_in(&mut frame, vw, vh, sx + 4, sy + 11, 8, 6, [8, 16, 32, 64]);
+                let (sx, sy) = buus_formats::field_view::world_map_project_25d(
+                    player_x, player_y, focus_x, focus_y, vw, vh,
+                )
+                .map_or((player_x - camera.0, player_y - camera.1), |(x, y, _)| (x, y));
+                blend_rect_in(&mut frame, vw, vh, sx - 6, sy + 2, 12, 4, [8, 16, 32, 98]);
+                blend_rect_in(&mut frame, vw, vh, sx - 4, sy + 1, 8, 6, [8, 16, 32, 68]);
                 if self.running {
                     let (tx, ty) = match self.direction {
                         LEFT => (12, 0),
                         RIGHT => (-12, 0),
-                        UP => (0, 12),
-                        _ => (0, -12),
+                        UP => (0, 10),
+                        _ => (0, -10),
                     };
                     let phase = (self.anim_tick % 4) as i32;
                     blend_rect_in(
@@ -3336,20 +3363,20 @@ impl FieldScene {
                         vw,
                         vh,
                         sx + tx - 5,
-                        sy + ty - 5,
+                        sy - 18 + ty - 5,
                         10 + phase,
                         10,
-                        [120, 232, 255, 110],
+                        [120, 232, 255, 118],
                     );
                     blend_rect_in(
                         &mut frame,
                         vw,
                         vh,
                         sx + tx * 2 - 3,
-                        sy + ty * 2 - 3,
+                        sy - 18 + ty * 2 - 3,
                         7,
                         7,
-                        [255, 232, 120, 72],
+                        [255, 232, 120, 78],
                     );
                 }
             }
@@ -3358,32 +3385,40 @@ impl FieldScene {
             && !blink_hide
             && (player_x != 0 || player_y != 0)
         {
-            // Gentle airborne hover bobbing while cruising over the World Map.
-            let bob_y = if is_world_map {
-                let phase = (self.anim_tick / 10) % 4;
-                match phase {
+            // On the 2.5D World Map, place the flying fighter hovering 18px above their projected
+            // Earth ground shadow with gentle airborne bobbing so they soar through the sky.
+            if is_world_map {
+                let focus_x = camera.0 + (vw as i32) / 2;
+                let focus_y = camera.1 + (vh as i32) / 2;
+                let (proj_x, proj_y) = buus_formats::field_view::world_map_project_25d(
+                    player_x, player_y, focus_x, focus_y, vw, vh,
+                )
+                .map_or((player_x - camera.0, player_y - camera.1), |(x, y, _)| (x, y));
+                let bob_y = match (self.anim_tick / 10) % 4 {
                     1 => -2,
                     2 => -3,
                     3 => -2,
                     _ => -1,
-                }
+                };
+                sprites.push((camera.0 + proj_x, camera.1 + proj_y - 18 + bob_y, player));
             } else {
-                0
-            };
-            sprites.push((player_x, player_y + bob_y, player));
+                sprites.push((player_x, player_y, player));
+            }
         }
         let layer_positions = self.map_layer_positions();
-        buus_formats::field_view::draw_map_layer_overlays_in_viewport_positioned(
-            &mut frame,
-            vw,
-            vh,
-            &self.bundle,
-            self.key,
-            camera,
-            obj_palette,
-            &self.map_layer_visible,
-            &layer_positions,
-        );
+        if !is_world_map {
+            buus_formats::field_view::draw_map_layer_overlays_in_viewport_positioned(
+                &mut frame,
+                vw,
+                vh,
+                &self.bundle,
+                self.key,
+                camera,
+                obj_palette,
+                &self.map_layer_visible,
+                &layer_positions,
+            );
+        }
         // Draw the authentic GBA golden Super Saiyan Ki aura behind the player sprite.
         if (player_x != 0 || player_y != 0)
             && (self.transformation.is_transformed() || self.transformation.is_animating())

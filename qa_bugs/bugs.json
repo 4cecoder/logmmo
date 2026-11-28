@@ -1,5 +1,5 @@
 {
-  "next_id": 40,
+  "next_id": 42,
   "bugs": [
     {
       "id": "BUG-0001",
@@ -3610,6 +3610,622 @@
       "created_at": 1795893992,
       "fixed_at": 1795895609,
       "resolution": "Extracted all 14x10 (448x320) 8bpp affine World Map ground chunks from comp 2 (0x082AC500) via extract-world-map, rendered full 16:9 Earth continents/cities/oceans in field_view.rs, reset PlayerActor lists on FieldScene::warp so takeoff spawns at exact city overworld coords, enabled 3584x2560 free flight + live Earth minimap & landing beacon in field_screen.rs; E2E verified takeoff from Satan City (3,1,1) -> World Map (0,50,1) -> West City (4,1,1) landing + flag 398"
+    },
+    {
+      "id": "BUG-0040",
+      "status": "fixed",
+      "category": "BUG",
+      "note": "gohan doesn't switch to flying animation and the sky gets taken out completely ... weird feeling... we used to have that feeling of 2.5d",
+      "screenshot": "shots/BUG-0040.png",
+      "save_snapshot": "saves/BUG-0040.eep",
+      "telemetry": {
+        "screen": "Field",
+        "map": [
+          0,
+          50,
+          1
+        ],
+        "player_pixels": [
+          1231,
+          1161
+        ],
+        "hp": [
+          80,
+          85
+        ],
+        "ki": [
+          85,
+          85
+        ],
+        "active_technique": 6,
+        "zenie": 150,
+        "player_pose": [
+          0,
+          0
+        ],
+        "object_count": 10,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          false,
+          true,
+          false,
+          false
+        ],
+        "details": {
+          "active_cutscene": {
+            "opponent_bar": null,
+            "pending_talk": null,
+            "pending_zone": null,
+            "script_busy": false
+          },
+          "build": {
+            "arch": "aarch64",
+            "os": "macos",
+            "version": "0.1.0-alpha.5"
+          },
+          "camera_and_bounds": {
+            "camera": [
+              1120,
+              1081
+            ],
+            "map_size": [
+              3585,
+              2561
+            ]
+          },
+          "leader": {
+            "active_form": null,
+            "character_id": 10,
+            "index": 1,
+            "name": "Gohan",
+            "portrait_id": 39,
+            "sprite_profile": 97,
+            "transform_phase": "Idle"
+          },
+          "player_timers": {
+            "bonk_frames": 0,
+            "defeat_active": false,
+            "entry_fade": false,
+            "invuln_frames": 0,
+            "melee_frames": 0,
+            "supply_pickup_id": null
+          },
+          "visible_objects": [
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": 1,
+              "pos": [
+                408,
+                1000
+              ],
+              "profile": 243,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": 2,
+              "pos": [
+                2688,
+                1696
+              ],
+              "profile": 243,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": 3,
+              "pos": [
+                2000,
+                1880
+              ],
+              "profile": 243,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": 4,
+              "pos": [
+                1184,
+                2152
+              ],
+              "profile": 243,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": 5,
+              "pos": [
+                1016,
+                1328
+              ],
+              "profile": 243,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": 6,
+              "pos": [
+                832,
+                416
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": 7,
+              "pos": [
+                632,
+                2064
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": 8,
+              "pos": [
+                2642,
+                842
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": 9,
+              "pos": [
+                2822,
+                1876
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": 10,
+              "pos": [
+                1504,
+                1520
+              ],
+              "profile": 0,
+              "slot": null
+            }
+          ]
+        }
+      },
+      "created_at": 1795895799,
+      "fixed_at": 1795897497,
+      "resolution": "Restored true 2.5D Perspective Horizon & DBZ Daylight Sky on World Map (0,50,1) in field_view.rs with cerulean sky dome, distant horizon cloud bank, smooth bilinear perspective Earth plane, atmospheric horizon fog, and 2.5D-projected landing beacons & airborne shadow"
+    },
+    {
+      "id": "BUG-0041",
+      "status": "fixed",
+      "category": "BUG",
+      "note": "gohan just walking on air not flight position although the bounce is there making it look cool",
+      "screenshot": "shots/BUG-0041.png",
+      "save_snapshot": "saves/BUG-0041.eep",
+      "telemetry": {
+        "screen": "Field",
+        "map": [
+          0,
+          50,
+          1
+        ],
+        "player_pixels": [
+          2413,
+          1128
+        ],
+        "hp": [
+          80,
+          85
+        ],
+        "ki": [
+          85,
+          85
+        ],
+        "active_technique": 6,
+        "zenie": 150,
+        "player_pose": [
+          0,
+          0
+        ],
+        "object_count": 10,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          false,
+          true,
+          false,
+          false
+        ],
+        "details": {
+          "active_cutscene": {
+            "opponent_bar": null,
+            "pending_talk": null,
+            "pending_zone": null,
+            "script_busy": false
+          },
+          "build": {
+            "arch": "aarch64",
+            "os": "macos",
+            "version": "0.1.0-alpha.5"
+          },
+          "camera_and_bounds": {
+            "camera": [
+              2300,
+              1047
+            ],
+            "map_size": [
+              3585,
+              2561
+            ]
+          },
+          "leader": {
+            "active_form": null,
+            "character_id": 10,
+            "index": 1,
+            "name": "Gohan",
+            "portrait_id": 39,
+            "sprite_profile": 97,
+            "transform_phase": "Idle"
+          },
+          "player_timers": {
+            "bonk_frames": 0,
+            "defeat_active": false,
+            "entry_fade": false,
+            "invuln_frames": 0,
+            "melee_frames": 0,
+            "supply_pickup_id": null
+          },
+          "visible_objects": [
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": 1,
+              "pos": [
+                408,
+                1000
+              ],
+              "profile": 243,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": 2,
+              "pos": [
+                2688,
+                1696
+              ],
+              "profile": 243,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": 3,
+              "pos": [
+                2000,
+                1880
+              ],
+              "profile": 243,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": 4,
+              "pos": [
+                1184,
+                2152
+              ],
+              "profile": 243,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": 5,
+              "pos": [
+                1016,
+                1328
+              ],
+              "profile": 243,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": 6,
+              "pos": [
+                832,
+                416
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": 7,
+              "pos": [
+                632,
+                2064
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": 8,
+              "pos": [
+                2642,
+                842
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": 9,
+              "pos": [
+                2822,
+                1876
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": 10,
+              "pos": [
+                1504,
+                1520
+              ],
+              "profile": 0,
+              "slot": null
+            }
+          ]
+        }
+      },
+      "created_at": 1795897047,
+      "fixed_at": 1795897497,
+      "resolution": "Switched World Map (0,50,1) player animation in field_screen.rs::current_player_pose to authentic ROM flight slots (13=Hover, 14=Horizontal DBZ Cruise Flight, 15=Boost Flight) visually verified on Gohan profile 97"
     }
   ]
 }
