@@ -270,6 +270,10 @@ pub fn tick_menus(
         // If a LAN host is already broadcasting on UDP 19478 (or `LOGMMO_COOP_HOST` is set), join it;
         // otherwise host a new Co-Op world on port 7777 so friends on LAN/Android can join with 1 tap.
         MenuOutcome::Multiplayer => {
+            if !crate::net_coop::is_discord_linked() {
+                crate::net_coop::request_coop_discord_auth();
+                return;
+            }
             if let Some(addr) = std::env::var("LOGMMO_COOP_HOST")
                 .ok()
                 .filter(|s| !s.trim().is_empty())

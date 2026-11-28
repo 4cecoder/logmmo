@@ -9,7 +9,32 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
+
+static DISCORD_LINKED: AtomicBool = AtomicBool::new(false);
+static COOP_AUTH_REQUESTED: AtomicBool = AtomicBool::new(false);
+
+/// Updates whether the active client has completed Discord OAuth2 verification.
+pub fn set_discord_linked(linked: bool) {
+    DISCORD_LINKED.store(linked, Ordering::Relaxed);
+}
+
+/// Returns `true` if Discord OAuth2 is linked (or `LOGMMO_ALLOW_UNAUTH_LAN=1` is set for local dev).
+pub fn is_discord_linked() -> bool {
+    DISCORD_LINKED.load(Ordering::Relaxed)
+        || std::env::var("LOGMMO_ALLOW_UNAUTH_LAN").is_ok_and(|v| v == "1")
+}
+
+/// Signals the platform shell (Android / Desktop) to open the Discord OAuth2 Co-Op gate.
+pub fn request_coop_discord_auth() {
+    COOP_AUTH_REQUESTED.store(true, Ordering::Relaxed);
+}
+
+/// Consumes any pending Discord OAuth2 gate request triggered by Multiplayer / Co-Op.
+pub fn take_coop_auth_request() -> bool {
+    COOP_AUTH_REQUESTED.swap(false, Ordering::Relaxed)
+}
 
 use bevy::prelude::*;
 use buus_formats::coop::{

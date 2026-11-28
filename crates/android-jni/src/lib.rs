@@ -517,6 +517,24 @@ pub extern "system" fn Java_com_buusfury_remaster_BuusNativeBridge_nativeTakeUpd
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_buusfury_remaster_BuusNativeBridge_nativeSetDiscordLinked(
+    _env: JNIEnv,
+    _class: JClass,
+    linked: jboolean,
+) {
+    buus_fury_pc::net_coop::set_discord_linked(linked != 0);
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_buusfury_remaster_BuusNativeBridge_nativeTakeCoopAuthRequest(
+    _env: JNIEnv,
+    _class: JClass,
+    _handle: jlong,
+) -> jboolean {
+    u8::from(buus_fury_pc::net_coop::take_coop_auth_request())
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_buusfury_remaster_BuusNativeBridge_nativeTap(
     _env: JNIEnv,
     _class: JClass,

@@ -687,22 +687,30 @@ pub fn handle_pause_tap(menu: &mut PauseMenu, gx: i32, gy: i32) -> PauseOutcome 
                     (2, 2) => return PauseOutcome::Credits,
                     (2, 3) => return PauseOutcome::Sleep,
                     (3, 0) => {
-                        crate::net_coop::enqueue_coop_command(crate::net_coop::CoopUiCommand::Host {
-                            name: "Host".to_string(),
-                        });
+                        if !crate::net_coop::is_discord_linked() {
+                            crate::net_coop::request_coop_discord_auth();
+                        } else {
+                            crate::net_coop::enqueue_coop_command(crate::net_coop::CoopUiCommand::Host {
+                                name: "Host".to_string(),
+                            });
+                        }
                     }
                     (3, 1) => {
-                        let target = std::env::var("LOGMMO_COOP_HOST")
-                            .ok()
-                            .filter(|s| !s.trim().is_empty())
-                            .or_else(crate::net_coop::discovered_lan_host)
-                            .unwrap_or_else(|| {
-                                format!("127.0.0.1:{}", buus_formats::coop::DEFAULT_COOP_PORT)
+                        if !crate::net_coop::is_discord_linked() {
+                            crate::net_coop::request_coop_discord_auth();
+                        } else {
+                            let target = std::env::var("LOGMMO_COOP_HOST")
+                                .ok()
+                                .filter(|s| !s.trim().is_empty())
+                                .or_else(crate::net_coop::discovered_lan_host)
+                                .unwrap_or_else(|| {
+                                    format!("127.0.0.1:{}", buus_formats::coop::DEFAULT_COOP_PORT)
+                                });
+                            crate::net_coop::enqueue_coop_command(crate::net_coop::CoopUiCommand::Join {
+                                addr: target,
+                                name: "Z-Fighter".to_string(),
                             });
-                        crate::net_coop::enqueue_coop_command(crate::net_coop::CoopUiCommand::Join {
-                            addr: target,
-                            name: "Z-Fighter".to_string(),
-                        });
+                        }
                     }
                     (3, 2) => {
                         crate::net_coop::enqueue_coop_command(

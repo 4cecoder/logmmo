@@ -61,6 +61,7 @@ class GameActivity : ComponentActivity() {
 
         val assetsDir = File(filesDir, "assets")
         val savePath = File(filesDir, "save.eep")
+        syncDiscordAuthGate()
         engineHandle = BuusNativeBridge.nativeInit(assetsDir.absolutePath, savePath.absolutePath)
         audioEngine = AudioEngine(this, assetsDir)
 
@@ -112,6 +113,19 @@ class GameActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        syncDiscordAuthGate()
+    }
+
+    private fun syncDiscordAuthGate() {
+        val handoff = File(filesDir, "handoff.json")
+        val linked = runCatching {
+            handoff.isFile && JSONObject(handoff.readText()).optString("discord_code", "").isNotBlank()
+        }.getOrDefault(false)
+        runCatching { BuusNativeBridge.nativeSetDiscordLinked(linked) }
     }
 
     private fun hideSystemBars() {
@@ -261,6 +275,21 @@ class GameActivity : ComponentActivity() {
                     showFps = (optMask and 8) != 0
                     val steps = ((optMask ushr 4) and 0xF).coerceIn(2, 10)
                     touchOpacity = steps / 10f
+                }
+                if (BuusNativeBridge.nativeTakeCoopAuthRequest(engineHandle)) {
+                    Toast.makeText(
+                        this@GameActivity,
+                        "Discord sign-in required for Co-Op — opening LogMMO Auth...",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                    runCatching {
+                        startActivity(
+                            Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse("https://4cecoder.github.io/logmmo/coop/"),
+                            ),
+                        )
+                    }
                 }
                 if (BuusNativeBridge.nativeTakeUpdateRequest(engineHandle)) {
                     Toast.makeText(this@GameActivity, "Checking GitHub Releases...", Toast.LENGTH_SHORT).show()

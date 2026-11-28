@@ -36,6 +36,10 @@ object BuusNativeBridge {
     external fun nativeRemasterOptions(handle: Long): Int
     /** Consumes any pending manual Update tap from Pause -> Options -> SYSTEM. */
     external fun nativeTakeUpdateRequest(handle: Long): Boolean
+    /** Tells Rust whether Discord OAuth2 handoff has been completed on this device. */
+    external fun nativeSetDiscordLinked(linked: Boolean)
+    /** Consumes any pending Discord Auth gate trigger from Multiplayer / Co-Op. */
+    external fun nativeTakeCoopAuthRequest(handle: Long): Boolean
     external fun nativeTakeMusicWav(handle: Long): ByteArray?
     external fun nativeDrainSfx(handle: Long): IntArray
     external fun nativeDestroy(handle: Long)
