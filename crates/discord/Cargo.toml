@@ -1,0 +1,9 @@
+[package]
+name = "logmmo-discord"
+description = "Zero-dependency Discord Rich Presence IPC, OAuth2 PKCE, Webhooks, and Interactions for LogMMO"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
