@@ -138,7 +138,6 @@ const CHOICE_CURSOR_OFFSET: i32 = 12;
 /// The shop's list box (inferred placement; the original's box is not read). Its rows start where the
 /// cursor sprite's rows start (`0x08031E47`, `y = 23 + 16 * row`, `x = 20`).
 const SHOP_CURSOR: &str = ">";
-const RGBA_PANEL: [u8; 4] = [16, 24, 64, 255];
 /// Palette white: the title cards' glyph colour (`(248, 248, 248)` in the emulator frame).
 const RGBA_TITLE: [u8; 4] = [248, 248, 248, 255];
 const RGBA_BORDER: [u8; 4] = [200, 200, 232, 255];

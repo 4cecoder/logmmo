@@ -691,6 +691,59 @@ pub fn render_field_frame_viewport(
 ///
 /// # Errors
 /// Fails when the map, palettes, tile atlas, or layer grids cannot be loaded.
+/// Renders (and caches once in memory) a downsampled RGBA terrain thumbnail of Earth `(0, 50, 1)`
+/// from `world_map_ground.bin` for the World Map Capsule Corp radar minimap (zero per-frame alloc).
+pub fn render_world_map_minimap_rgba(
+    bundle: &ContentBundle,
+    key: MapKey,
+    width: usize,
+    height: usize,
+) -> Option<&'static [u8]> {
+    static CACHED: std::sync::OnceLock<Option<(usize, usize, Vec<u8>)>> =
+        std::sync::OnceLock::new();
+    let entry = CACHED.get_or_init(|| {
+        let grid = bundle.world_map_ground()?;
+        let map = bundle.map(key.group, key.area_id, key.selector)?;
+        let bg_palette = bundle.bg_palette()?;
+        let atlas = bundle.assemble_map_tiles_cached(map).ok()?;
+        let mut out = vec![0u8; width * height * 4];
+        for ry in 0..height {
+            let wy = (ry * 2560 / height.max(1)).min(2559);
+            let ty = wy >> 3;
+            let py = wy & 7;
+            for rx in 0..width {
+                let wx = (rx * 3584 / width.max(1)).min(3583);
+                let tx = wx >> 3;
+                let px = wx & 7;
+                let tile_idx = usize::from(grid[ty * 448 + tx]);
+                let pal_idx = usize::from(
+                    atlas
+                        .bytes
+                        .get((tile_idx << 6) + (py << 3) + px)
+                        .copied()
+                        .unwrap_or(0),
+                );
+                let off = pal_idx * 2;
+                let c = if off + 2 <= bg_palette.len() {
+                    gba_color_to_rgba(u16::from_le_bytes([bg_palette[off], bg_palette[off + 1]]))
+                } else {
+                    [24, 68, 128, 255]
+                };
+                let dst = (ry * width + rx) * 4;
+                out[dst] = ((u16::from(c[0]) * 204 + 10 * 52) >> 8) as u8;
+                out[dst + 1] = ((u16::from(c[1]) * 204 + 22 * 52) >> 8) as u8;
+                out[dst + 2] = ((u16::from(c[2]) * 204 + 44 * 52) >> 8) as u8;
+                out[dst + 3] = 255;
+            }
+        }
+        Some((width, height, out))
+    });
+    entry
+        .as_ref()
+        .filter(|(w, h, _)| *w == width && *h == height)
+        .map(|(_, _, bytes)| bytes.as_slice())
+}
+
 pub fn render_field_frame_viewport_masked(
     bundle: &ContentBundle,
     key: MapKey,
@@ -722,7 +775,8 @@ pub fn render_field_frame_viewport_masked(
     }
 
     // World Map (0, 50, 1): render the full 448x320 (3584x2560 px) 8bpp affine Earth surface
-    // from `comp 2` (`nine_slot_grid` `0x082AC500`, BUG-0039) across the entire 16:9 viewport.
+    // from `comp 2` (`nine_slot_grid` `0x082AC500`, BUG-0039) with an eye-friendly daylight
+    // softening filter, gentle atmospheric haze, and deep ocean outside world borders.
     if key.group == crate::world_map::WORLD_MAP_GROUP
         && key.area_id == crate::world_map::WORLD_MAP_AREA_ID
         && let Some(grid) = bundle.world_map_ground()
@@ -731,34 +785,88 @@ pub fn render_field_frame_viewport_masked(
         const GRID_H: usize = 320;
         const WORLD_W: i32 = (GRID_W * 8) as i32;
         const WORLD_H: i32 = (GRID_H * 8) as i32;
-        for sy in 0..vh {
-            let wy = camera.1 + sy as i32;
+        const OCEAN_OUTSIDE: [u8; 4] = [28, 76, 138, 255];
+
+        // Precompute the 256-color RGBA palette once per frame + 3-row sliding sample buffer so
+        // every Earth pixel is looked up from the tile atlas ONCE (5x faster than 5-tap resampling).
+        let mut pal_rgba = [[28u8, 76, 138, 255]; 256];
+        for (i, slot) in pal_rgba.iter_mut().enumerate() {
+            let off = i * 2;
+            if off + 2 <= bg_palette.len() {
+                *slot = gba_color_to_rgba(u16::from_le_bytes([
+                    bg_palette[off],
+                    bg_palette[off + 1],
+                ]));
+            }
+        }
+
+        let atlas_bytes = atlas.bytes.as_slice();
+        let fill_row = |wy: i32, dst_row: &mut [[u8; 4]]| {
             if !(0..WORLD_H).contains(&wy) {
-                continue;
+                dst_row.fill(OCEAN_OUTSIDE);
+                return;
             }
-            let ty = (wy as usize) / 8;
-            let py = (wy as usize) % 8;
+            let ty = (wy as usize) >> 3;
+            let py = ((wy as usize) & 7) << 3;
             let row_base = ty * GRID_W;
-            for sx in 0..vw {
-                let wx = camera.0 + sx as i32;
+            let x0 = camera.0 - 1;
+            for (i, px_slot) in dst_row.iter_mut().enumerate() {
+                let wx = x0 + i as i32;
                 if !(0..WORLD_W).contains(&wx) {
-                    continue;
-                }
-                let tx = (wx as usize) / 8;
-                let px = (wx as usize) % 8;
-                let tile_idx = usize::from(grid[row_base + tx]);
-                let tile_off = tile_idx * 64 + py * 8 + px;
-                let pal_idx = usize::from(atlas.bytes.get(tile_off).copied().unwrap_or(0));
-                let pal_off = pal_idx * 2;
-                if pal_off + 2 <= bg_palette.len() {
-                    let color = gba_color_to_rgba(u16::from_le_bytes([
-                        bg_palette[pal_off],
-                        bg_palette[pal_off + 1],
-                    ]));
-                    let dst = (sy * vw + sx) * 4;
-                    rgba[dst..dst + 4].copy_from_slice(&color);
+                    *px_slot = OCEAN_OUTSIDE;
+                } else {
+                    let tx = (wx as usize) >> 3;
+                    let px = (wx as usize) & 7;
+                    let tile_idx = usize::from(grid[row_base + tx]);
+                    let pal_idx = usize::from(
+                        atlas_bytes.get((tile_idx << 6) + py + px).copied().unwrap_or(0),
+                    );
+                    *px_slot = pal_rgba[pal_idx];
                 }
             }
+        };
+
+        let row_len = vw + 2;
+        let mut prev_row = vec![OCEAN_OUTSIDE; row_len];
+        let mut curr_row = vec![OCEAN_OUTSIDE; row_len];
+        let mut next_row = vec![OCEAN_OUTSIDE; row_len];
+        fill_row(camera.1 - 1, &mut prev_row);
+        fill_row(camera.1, &mut curr_row);
+
+        let half_w = (vw as i32).max(1) / 2;
+        let half_h = (vh as i32).max(1) / 2;
+        // Precompute horizontal squared-distance term once per frame.
+        let mut dx_sq = vec![0i32; vw];
+        for (sx, slot) in dx_sq.iter_mut().enumerate() {
+            let dx_norm = ((sx as i32 - half_w).abs() * 256) / half_w.max(1);
+            *slot = dx_norm * dx_norm;
+        }
+
+        for sy in 0..vh {
+            fill_row(camera.1 + sy as i32 + 1, &mut next_row);
+            let dy_norm = ((sy as i32 - half_h).abs() * 256) / half_h.max(1);
+            let dy_sq = dy_norm * dy_norm;
+            let out_row = &mut rgba[sy * vw * 4..(sy + 1) * vw * 4];
+            for sx in 0..vw {
+                let c = curr_row[sx + 1];
+                let l = curr_row[sx];
+                let r = curr_row[sx + 2];
+                let u = prev_row[sx + 1];
+                let d = next_row[sx + 1];
+                // L1-cache-hot 5-tap eye-comfort anti-shimmer blend + 10% daylight sky haze + vignette.
+                let rr = (((u32::from(c[0]) * 4 + u32::from(l[0]) + u32::from(r[0]) + u32::from(u[0]) + u32::from(d[0])) >> 3) * 230 + 110 * 26) >> 8;
+                let gg = (((u32::from(c[1]) * 4 + u32::from(l[1]) + u32::from(r[1]) + u32::from(u[1]) + u32::from(d[1])) >> 3) * 230 + 168 * 26) >> 8;
+                let bb = (((u32::from(c[2]) * 4 + u32::from(l[2]) + u32::from(r[2]) + u32::from(u[2]) + u32::from(d[2])) >> 3) * 230 + 228 * 26) >> 8;
+                let dist_sq = (dx_sq[sx] + dy_sq) >> 8;
+                let vig = (256 - ((dist_sq - 140).max(0) * 28 / 372)).clamp(220, 256) as u32;
+                let dst = sx * 4;
+                out_row[dst] = ((rr * vig) >> 8) as u8;
+                out_row[dst + 1] = ((gg * vig) >> 8) as u8;
+                out_row[dst + 2] = ((bb * vig) >> 8) as u8;
+                out_row[dst + 3] = 255;
+            }
+            std::mem::swap(&mut prev_row, &mut curr_row);
+            std::mem::swap(&mut curr_row, &mut next_row);
         }
         return Ok(rgba);
     }

@@ -404,6 +404,7 @@ pub fn carve_rom_bundle(rom_bytes: &[u8]) -> Result<Vec<VirtualFile>, ByorError>
     }
 
     carve_dialogue_pools(rom_bytes, &mut files);
+    carve_world_map_ground(rom_bytes, &mut files);
 
     let carved_paths: Vec<String> = files.iter().map(|f| f.rel_path.clone()).collect();
     let manifest = json!({
@@ -437,6 +438,54 @@ pub fn carve_rom_bundle(rom_bytes: &[u8]) -> Result<Vec<VirtualFile>, ByorError>
 pub fn pack_rom_obb(rom_bytes: &[u8]) -> Result<Vec<u8>, ByorError> {
     let files = carve_rom_bundle(rom_bytes)?;
     Ok(pack_stored_obb(&files))
+}
+
+fn carve_world_map_ground(rom_bytes: &[u8], out: &mut Vec<VirtualFile>) {
+    // World Map (0, 50, 1) comp 2 (`nine_slot_grid`, ROM `0x082AC500`):
+    // 14 x 10 chunks of 32 x 32 8-bit affine tile indices = 448 x 320 (143,360 bytes).
+    const GRID_HEADER_ADDR: u32 = 0x082A_C500;
+    const CHUNK_SIDE: usize = 32;
+    let Some(hdr_off) = rom_offset(rom_bytes, GRID_HEADER_ADDR) else {
+        return;
+    };
+    if hdr_off + 8 > rom_bytes.len() {
+        return;
+    }
+    let cols = usize::from(rom_bytes[hdr_off + 4]);
+    let rows = usize::from(rom_bytes[hdr_off + 5]);
+    if cols != 14 || rows != 10 {
+        return;
+    }
+    let full_w = cols * CHUNK_SIDE;
+    let full_h = rows * CHUNK_SIDE;
+    let mut grid = vec![0u8; full_w * full_h];
+    for cy in 0..rows {
+        for cx in 0..cols {
+            let idx = cy * cols + cx;
+            let Some(ptr) = read_le_u32(rom_bytes, hdr_off + 8 + idx * 4) else {
+                continue;
+            };
+            if ptr == 0 {
+                continue;
+            }
+            let Some(off) = rom_offset(rom_bytes, ptr) else {
+                continue;
+            };
+            if let Ok(decoded) = decode_resource(&rom_bytes[off..])
+                && decoded.len() >= CHUNK_SIDE * CHUNK_SIDE
+            {
+                for ty in 0..CHUNK_SIDE {
+                    let src = ty * CHUNK_SIDE;
+                    let dst = (cy * CHUNK_SIDE + ty) * full_w + cx * CHUNK_SIDE;
+                    grid[dst..dst + CHUNK_SIDE].copy_from_slice(&decoded[src..src + CHUNK_SIDE]);
+                }
+            }
+        }
+    }
+    out.push(VirtualFile {
+        rel_path: "content/world_map_ground.bin".to_string(),
+        bytes: grid,
+    });
 }
 
 fn read_le_u16(bytes: &[u8], offset: usize) -> Option<u16> {

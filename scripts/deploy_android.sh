@@ -7,7 +7,7 @@ OBB_NAME="main.100.com.buusfury.remaster.obb"
 OBB_PATH="$ROOT/dist/$OBB_NAME"
 APK_PATH="$ROOT/android/app/build/outputs/apk/debug/app-debug.apk"
 NDK_DIR="${ANDROID_NDK_HOME:-$HOME/Library/Android/sdk/ndk/27.2.12479018}"
-JAVA20="${JAVA_HOME:-$(/usr/libexec/java_home -v 17 2>/dev/null || /usr/libexec/java_home 2>/dev/null || true)}"
+JAVA20="${JAVA_HOME:-$([ -d "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home" ] && echo "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home" || /usr/libexec/java_home -v 17 2>/dev/null || /usr/libexec/java_home -v 20 2>/dev/null || /usr/libexec/java_home 2>/dev/null || true)}"
 RUSTUP_BIN="$(rustup which rustc >/dev/null 2>&1 && dirname "$(rustup which rustc)" || echo "$HOME/.rustup/toolchains/stable-aarch64-apple-darwin/bin")"
 export PATH="$RUSTUP_BIN:$HOME/.cargo/bin:$PATH"
 

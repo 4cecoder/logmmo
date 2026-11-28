@@ -2693,8 +2693,9 @@ impl FieldScene {
         {
             // World Map (0, 50, 1) free flight: glide smoothly across all 3584x2560 Earth
             // terrain (3 px/frame normal, 5 px/frame boosted with R/Shift) without ground-wall
-            // blocking (`BUG-0039`).
-            let speed: i32 = if input.held(GameButton::R) { 5 } else { 3 } << POSITION_SHIFT;
+            // blocking (`BUG-0039`), updating facing direction so the fighter turns into flight.
+            let boost = input.held(GameButton::R);
+            let speed: i32 = if boost { 5 } else { 3 } << POSITION_SHIFT;
             let mut dx = 0i32;
             let mut dy = 0i32;
             if input.held(GameButton::Left) {
@@ -2709,6 +2710,15 @@ impl FieldScene {
             if input.held(GameButton::Down) {
                 dy += speed;
             }
+            if dx < 0 {
+                self.direction = LEFT;
+            } else if dx > 0 {
+                self.direction = RIGHT;
+            } else if dy < 0 {
+                self.direction = UP;
+            } else if dy > 0 {
+                self.direction = DOWN;
+            }
             let min_x = 16 << POSITION_SHIFT;
             let max_x = 3568 << POSITION_SHIFT;
             let min_y = 16 << POSITION_SHIFT;
@@ -2716,6 +2726,7 @@ impl FieldScene {
             self.position.x = (self.position.x + dx).clamp(min_x, max_x);
             self.position.y = (self.position.y + dy).clamp(min_y, max_y);
             self.walking = dx != 0 || dy != 0;
+            self.running = boost && self.walking;
         } else {
             let was_running = self.running;
             let was_controller_active = self.controller_active;
@@ -2878,7 +2889,15 @@ impl FieldScene {
             && self.key.area_id == buus_formats::world_map::WORLD_MAP_AREA_ID
         {
             let (px, py) = self.player_pixels();
-            let over_landing = self.world_map_zones.landing_at(px, py).is_some();
+            let over_landing = self
+                .world_map_zones
+                .landing_at_filtered(px, py, |act| {
+                    act == 0
+                        || self
+                            .gates
+                            .passes(buus_formats::area_spawns::Activation::Script(act), &self.state)
+                })
+                .is_some();
             let _ = self.world_map_flight.step(
                 input.just_pressed(GameButton::A),
                 input.just_pressed(GameButton::B),
@@ -3262,11 +3281,96 @@ impl FieldScene {
         let blink_hide = self.invuln_frames > 0
             && self.defeat.is_none()
             && (self.invuln_frames / 3).is_multiple_of(2);
+        let is_world_map = self.key.group == buus_formats::world_map::WORLD_MAP_GROUP
+            && self.key.area_id == buus_formats::world_map::WORLD_MAP_AREA_ID;
+        if is_world_map {
+            // Draw soft pulsing landing beacons on the Earth surface for every unlocked city/zone.
+            let pulse = ((self.anim_tick / 6) % 4) as i32;
+            let ring_r = 9 + pulse;
+            for zone in &self.world_map_zones.landings {
+                if zone.activation != 0
+                    && !self.gates.passes(
+                        buus_formats::area_spawns::Activation::Script(zone.activation),
+                        &self.state,
+                    )
+                {
+                    continue;
+                }
+                let cx = (i32::from(zone.rect.x0) + i32::from(zone.rect.x1)) / 2 - camera.0;
+                let cy = (i32::from(zone.rect.y0) + i32::from(zone.rect.y1)) / 2 - camera.1;
+                if cx < -32 || cx > (vw as i32) + 32 || cy < -32 || cy > (vh as i32) + 32 {
+                    continue;
+                }
+                let hovered = zone.rect.contains(player_x, player_y);
+                let glow = if hovered {
+                    [52, 236, 168, 92]
+                } else {
+                    [251, 204, 72, 68]
+                };
+                let rim = if hovered {
+                    [110, 255, 204, 210]
+                } else {
+                    [255, 224, 112, 175]
+                };
+                blend_rect_in(&mut frame, vw, vh, cx - ring_r, cy - ring_r / 2, ring_r * 2, ring_r, glow);
+                blend_rect_in(&mut frame, vw, vh, cx - ring_r, cy - ring_r / 2, ring_r * 2, 1, rim);
+                blend_rect_in(&mut frame, vw, vh, cx - ring_r, cy + ring_r / 2, ring_r * 2, 1, rim);
+                blend_rect_in(&mut frame, vw, vh, cx - 2, cy - 1, 5, 3, rim);
+            }
+            // Soft airborne ground shadow & Ki boost wake beneath the flying fighter.
+            if player_x != 0 || player_y != 0 {
+                let sx = player_x - camera.0;
+                let sy = player_y - camera.1;
+                blend_rect_in(&mut frame, vw, vh, sx + 2, sy + 12, 12, 4, [8, 16, 32, 92]);
+                blend_rect_in(&mut frame, vw, vh, sx + 4, sy + 11, 8, 6, [8, 16, 32, 64]);
+                if self.running {
+                    let (tx, ty) = match self.direction {
+                        LEFT => (12, 0),
+                        RIGHT => (-12, 0),
+                        UP => (0, 12),
+                        _ => (0, -12),
+                    };
+                    let phase = (self.anim_tick % 4) as i32;
+                    blend_rect_in(
+                        &mut frame,
+                        vw,
+                        vh,
+                        sx + tx - 5,
+                        sy + ty - 5,
+                        10 + phase,
+                        10,
+                        [120, 232, 255, 110],
+                    );
+                    blend_rect_in(
+                        &mut frame,
+                        vw,
+                        vh,
+                        sx + tx * 2 - 3,
+                        sy + ty * 2 - 3,
+                        7,
+                        7,
+                        [255, 232, 120, 72],
+                    );
+                }
+            }
+        }
         if let Some(player) = player
             && !blink_hide
             && (player_x != 0 || player_y != 0)
         {
-            sprites.push((player_x, player_y, player));
+            // Gentle airborne hover bobbing while cruising over the World Map.
+            let bob_y = if is_world_map {
+                let phase = (self.anim_tick / 10) % 4;
+                match phase {
+                    1 => -2,
+                    2 => -3,
+                    3 => -2,
+                    _ => -1,
+                }
+            } else {
+                0
+            };
+            sprites.push((player_x, player_y + bob_y, player));
         }
         let layer_positions = self.map_layer_positions();
         buus_formats::field_view::draw_map_layer_overlays_in_viewport_positioned(
@@ -3629,52 +3733,104 @@ impl FieldScene {
         {
             let (px, py) = self.player_pixels();
             let vw_i = i32::try_from(vw).unwrap_or(426);
-            // Top-right translucent Earth minimap showing all landing destinations + live player dot.
-            let mw = 84i32;
-            let mh = 60i32;
+            let vh_i = i32::try_from(vh).unwrap_or(240);
+
+            // Gentle drifting high-altitude parallax cloud puffs (1.2x parallax + slow breeze)
+            // for atmospheric depth without visual clutter or eye strain.
+            const CLOUD_SEEDS: [(i32, i32, i32, i32); 10] = [
+                (180, 90, 56, 16),
+                (520, 240, 72, 20),
+                (920, 140, 64, 18),
+                (1360, 310, 60, 16),
+                (1780, 110, 78, 22),
+                (2180, 270, 54, 16),
+                (2600, 160, 68, 18),
+                (3020, 290, 62, 18),
+                (400, 440, 66, 18),
+                (1520, 490, 74, 20),
+            ];
+            let drift_x = (self.anim_tick / 3) as i32;
+            let drift_y = (self.anim_tick / 9) as i32;
+            let cam_px = (camera.0 * 6) / 5;
+            let cam_py = (camera.1 * 6) / 5;
+            for &(cx, cy, cw, ch) in &CLOUD_SEEDS {
+                let sx = (cx + drift_x - cam_px).rem_euclid(vw_i + 180) - 90;
+                let sy = (cy + drift_y - cam_py).rem_euclid(vh_i + 120) - 60;
+                // Soft ground shadow offset
+                blend_rect_in(&mut frame, vw, vh, sx + 12, sy + 18, cw, ch / 2, [12, 28, 56, 28]);
+                // Layered soft translucent cloud puff
+                blend_rect_in(&mut frame, vw, vh, sx + 8, sy, cw - 16, ch, [238, 246, 255, 58]);
+                blend_rect_in(&mut frame, vw, vh, sx, sy + 4, cw, ch - 6, [246, 250, 255, 48]);
+                blend_rect_in(&mut frame, vw, vh, sx + 14, sy - 3, cw - 28, ch / 2, [255, 255, 255, 64]);
+            }
+
+            // Top-right Capsule Corp Earth Terrain Minimap: live downsampled Earth continents &
+            // oceans from `world_map_ground.bin`, unlocked amber pins, and cyan player crosshair.
+            let mw = 92i32;
+            let mh = 66i32;
             let mx = vw_i - mw - 8;
             let my = 8i32;
-            crate::ui_theme::blend_rect_in(&mut frame, vw, vh, mx, my, mw, mh, [8, 18, 42, 200]);
-            crate::game_text::fill_rect_in(&mut frame, vw, vh, mx, my, mw, 1, [96, 165, 250, 220]);
-            crate::game_text::fill_rect_in(
-                &mut frame,
-                vw,
-                vh,
-                mx,
-                my + mh - 1,
-                mw,
-                1,
-                [96, 165, 250, 220],
-            );
-            crate::game_text::fill_rect_in(&mut frame, vw, vh, mx, my, 1, mh, [96, 165, 250, 220]);
-            crate::game_text::fill_rect_in(
-                &mut frame,
-                vw,
-                vh,
-                mx + mw - 1,
-                my,
-                1,
-                mh,
-                [96, 165, 250, 220],
-            );
+            crate::ui_theme::blend_rect_in(&mut frame, vw, vh, mx - 2, my - 2, mw + 4, mh + 4, [6, 14, 30, 215]);
+            let inner_w = (mw - 2) as usize;
+            let inner_h = (mh - 2) as usize;
+            if let Some(thumb) = buus_formats::field_view::render_world_map_minimap_rgba(
+                &self.bundle,
+                self.key,
+                inner_w,
+                inner_h,
+            ) {
+                for ry in 0..inner_h {
+                    let dst_y = (my + 1) as usize + ry;
+                    if dst_y >= vh {
+                        continue;
+                    }
+                    for rx in 0..inner_w {
+                        let dst_x = (mx + 1) as usize + rx;
+                        if dst_x >= vw {
+                            continue;
+                        }
+                        let src = (ry * inner_w + rx) * 4;
+                        let dst = (dst_y * vw + dst_x) * 4;
+                        frame[dst..dst + 4].copy_from_slice(&thumb[src..src + 4]);
+                    }
+                }
+            } else {
+                crate::ui_theme::blend_rect_in(&mut frame, vw, vh, mx, my, mw, mh, [12, 30, 62, 210]);
+            }
+            // Capsule Corp radar border
+            let border = [96, 180, 255, 225];
+            crate::game_text::fill_rect_in(&mut frame, vw, vh, mx - 1, my - 1, mw + 2, 1, border);
+            crate::game_text::fill_rect_in(&mut frame, vw, vh, mx - 1, my + mh, mw + 2, 1, border);
+            crate::game_text::fill_rect_in(&mut frame, vw, vh, mx - 1, my - 1, 1, mh + 2, border);
+            crate::game_text::fill_rect_in(&mut frame, vw, vh, mx + mw, my - 1, 1, mh + 2, border);
+            // Unlocked destination pins on minimap
             for zone in &self.world_map_zones.landings {
+                if zone.activation != 0
+                    && !self.gates.passes(
+                        buus_formats::area_spawns::Activation::Script(zone.activation),
+                        &self.state,
+                    )
+                {
+                    continue;
+                }
                 let cx = (i32::from(zone.rect.x0) + i32::from(zone.rect.x1)) / 2;
                 let cy = (i32::from(zone.rect.y0) + i32::from(zone.rect.y1)) / 2;
-                let dx = mx + 2 + (cx * (mw - 4) / 3584).clamp(0, mw - 5);
-                let dy = my + 2 + (cy * (mh - 4) / 2560).clamp(0, mh - 5);
-                crate::game_text::fill_rect_in(&mut frame, vw, vh, dx, dy, 2, 2, [251, 191, 36, 255]);
+                let dx = mx + 1 + (cx * (mw - 2) / 3584).clamp(0, mw - 4);
+                let dy = my + 1 + (cy * (mh - 2) / 2560).clamp(0, mh - 4);
+                let pin_col = if zone.rect.contains(px, py) {
+                    [52, 240, 168, 255]
+                } else {
+                    [255, 204, 64, 255]
+                };
+                crate::game_text::fill_rect_in(&mut frame, vw, vh, dx - 1, dy - 1, 4, 4, [10, 16, 28, 220]);
+                crate::game_text::fill_rect_in(&mut frame, vw, vh, dx, dy, 2, 2, pin_col);
             }
-            let pdx = mx + 2 + (px * (mw - 4) / 3584).clamp(0, mw - 5);
-            let pdy = my + 2 + (py * (mh - 4) / 2560).clamp(0, mh - 5);
-            crate::game_text::fill_rect_in(&mut frame, vw, vh, pdx - 1, pdy - 1, 3, 3, [56, 248, 255, 255]);
-            // Top-center landing beacon bar when hovering over any World Map destination.
-            if self.world_map_zones.landing_at(px, py).is_some() {
-                let bw = 112i32;
-                let bx = (vw_i - bw) / 2;
-                crate::ui_theme::blend_rect_in(&mut frame, vw, vh, bx, 8, bw, 16, [10, 44, 28, 220]);
-                crate::game_text::fill_rect_in(&mut frame, vw, vh, bx, 8, bw, 1, [52, 211, 153, 255]);
-                crate::game_text::fill_rect_in(&mut frame, vw, vh, bx, 23, bw, 1, [52, 211, 153, 255]);
-            }
+            // Live player crosshair on minimap
+            let pdx = mx + 1 + (px * (mw - 2) / 3584).clamp(1, mw - 4);
+            let pdy = my + 1 + (py * (mh - 2) / 2560).clamp(1, mh - 4);
+            crate::game_text::fill_rect_in(&mut frame, vw, vh, pdx - 3, pdy, 7, 1, [56, 248, 255, 220]);
+            crate::game_text::fill_rect_in(&mut frame, vw, vh, pdx, pdy - 3, 1, 7, [56, 248, 255, 220]);
+            crate::game_text::fill_rect_in(&mut frame, vw, vh, pdx - 1, pdy - 1, 3, 3, [255, 255, 255, 255]);
         }
         if self.opponent_bar.is_some() {
             let bar_len = i32::from(self.opponent_bar_length()).clamp(0, 64);
@@ -5512,6 +5668,102 @@ fn technique_hud_style(tech_id: u8) -> (&'static str, [u8; 4], [u8; 4]) {
 }
 
 
+/// Draws the Capsule Corp top-center World Map location banner & flight prompt on `(0, 50, 1)`.
+fn draw_world_map_banner(
+    frame: &mut [u8],
+    vw: usize,
+    vh: usize,
+    field: &FieldScene,
+    text: &GameText,
+) {
+    let (px, py) = field.player_pixels();
+    let vw_i = i32::try_from(vw).unwrap_or(426);
+    let banner = field.world_map_zones.banner_at_filtered(px, py, |act| {
+        act == 0
+            || field
+                .gates
+                .passes(buus_formats::area_spawns::Activation::Script(act), &field.state)
+    });
+    let location_name = banner.and_then(|b| buus_formats::world_map::banner_name(b.payload_id));
+    let can_land = field
+        .world_map_zones
+        .landing_at_filtered(px, py, |act| {
+            act == 0
+                || field
+                    .gates
+                    .passes(buus_formats::area_spawns::Activation::Script(act), &field.state)
+        })
+        .is_some();
+
+    let (title, subtitle, bg_col, border_col, title_col, sub_col) = match (location_name, can_land) {
+        (Some(name), true) => (
+            name,
+            "PRESS A TO LAND",
+            [8, 36, 26, 220],
+            [52, 224, 158, 255],
+            [248, 254, 252, 255],
+            [110, 255, 200, 255],
+        ),
+        (Some(name), false) => (
+            name,
+            "FLY CLOSER TO LAND",
+            [12, 24, 46, 212],
+            [96, 176, 255, 235],
+            [244, 248, 255, 255],
+            [168, 212, 255, 255],
+        ),
+        (None, true) => (
+            "LANDING ZONE",
+            "PRESS A TO LAND",
+            [8, 36, 26, 220],
+            [52, 224, 158, 255],
+            [248, 254, 252, 255],
+            [110, 255, 200, 255],
+        ),
+        (None, false) => (
+            "EARTH OVERWORLD",
+            "SHIFT: BOOST FLIGHT",
+            [10, 18, 36, 192],
+            [88, 152, 232, 210],
+            [224, 236, 255, 255],
+            [156, 192, 238, 255],
+        ),
+    };
+
+    let bw = 136i32;
+    let bh = 24i32;
+    let bx = (vw_i - bw) / 2;
+    let by = 8i32;
+    crate::ui_theme::blend_rect_in(frame, vw, vh, bx, by, bw, bh, bg_col);
+    crate::game_text::fill_rect_in(frame, vw, vh, bx, by, bw, 1, border_col);
+    crate::game_text::fill_rect_in(frame, vw, vh, bx, by + bh - 1, bw, 1, border_col);
+    crate::game_text::fill_rect_in(frame, vw, vh, bx, by, 2, bh, border_col);
+    crate::game_text::fill_rect_in(frame, vw, vh, bx + bw - 2, by, 2, bh, border_col);
+    // `text.small` glyph cap top is 16px below `y`.
+    crate::game_text::draw_ascii_in(
+        frame,
+        vw,
+        vh,
+        &text.small,
+        title,
+        bx + bw / 2,
+        by + 3 - 16,
+        crate::game_text::ALIGN_CENTRE,
+        title_col,
+    );
+    crate::game_text::draw_ascii_in(
+        frame,
+        vw,
+        vh,
+        &text.small,
+        subtitle,
+        bx + bw / 2,
+        by + 13 - 16,
+        crate::game_text::ALIGN_CENTRE,
+        sub_col,
+    );
+}
+
 pub fn render_field(
     field: Res<FieldScene>,
     text: Res<GameText>,
@@ -5527,6 +5779,11 @@ pub fn render_field(
         Ok((mut frame, camera)) => {
             if viewport != buus_formats::field_camera::GBA_VIEWPORT && field.hud_shown {
                 draw_remaster_hud(&mut frame, vw, vh, &field, camera, &text);
+            }
+            if field.key.group == buus_formats::world_map::WORLD_MAP_GROUP
+                && field.key.area_id == buus_formats::world_map::WORLD_MAP_AREA_ID
+            {
+                draw_world_map_banner(&mut frame, vw, vh, &field, &text);
             }
             if let Some(coop) = coop.as_deref() {
                 crate::net_coop::draw_coop_overlay(&mut frame, vw, vh, camera, &field, coop, &text);

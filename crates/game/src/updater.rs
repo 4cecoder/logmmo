@@ -194,12 +194,77 @@ pub fn sha256_file(path: &Path) -> io::Result<String> {
     Ok(hex)
 }
 
+/// Optional binary delta patch entry inside `latest.json` (`LMD1` copy/insert patch format).
+/// When `from_version` matches the currently running version, the updater downloads the tiny
+/// patch instead of the full archive, verifies both patch SHA-256 and reconstructed target
+/// SHA-256, and falls back transparently to the full archive if anything mismatches.
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize)]
+pub struct PlatformPatch {
+    pub from_version: String,
+    pub url: String,
+    pub sha256: String,
+    #[serde(default)]
+    pub size_bytes: u64,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize)]
 pub struct PlatformArtifact {
     pub url: String,
     pub sha256: String,
     #[serde(default)]
     pub size_bytes: u64,
+    #[serde(default)]
+    pub patches: Vec<PlatformPatch>,
+}
+
+/// Applies a pure-Rust `LMD1` binary delta patch (`magic "LMD1"`, `u64 LE target_len`, followed by
+/// `0x01 Copy { u32 LE offset, u32 LE len }` and `0x02 Insert { u32 LE len, bytes }`) to `base`.
+pub fn apply_delta_patch(base: &[u8], patch: &[u8]) -> Result<Vec<u8>, String> {
+    if patch.len() < 12 || &patch[..4] != b"LMD1" {
+        return Err("invalid LMD1 patch header".to_string());
+    }
+    let target_len = u64::from_le_bytes(patch[4..12].try_into().unwrap()) as usize;
+    if target_len > 256 * 1024 * 1024 {
+        return Err("patch target size exceeds 256 MiB safety limit".to_string());
+    }
+    let mut out = Vec::with_capacity(target_len);
+    let mut cursor = 12usize;
+    while cursor < patch.len() {
+        let op = patch[cursor];
+        cursor += 1;
+        match op {
+            0x01 => {
+                if cursor + 8 > patch.len() {
+                    return Err("truncated LMD1 Copy op".to_string());
+                }
+                let offset = u32::from_le_bytes(patch[cursor..cursor + 4].try_into().unwrap()) as usize;
+                let len = u32::from_le_bytes(patch[cursor + 4..cursor + 8].try_into().unwrap()) as usize;
+                cursor += 8;
+                let end = offset.checked_add(len).ok_or("LMD1 Copy overflow")?;
+                let slice = base.get(offset..end).ok_or("LMD1 Copy out of base bounds")?;
+                out.extend_from_slice(slice);
+            }
+            0x02 => {
+                if cursor + 4 > patch.len() {
+                    return Err("truncated LMD1 Insert op".to_string());
+                }
+                let len = u32::from_le_bytes(patch[cursor..cursor + 4].try_into().unwrap()) as usize;
+                cursor += 4;
+                let end = cursor.checked_add(len).ok_or("LMD1 Insert overflow")?;
+                let slice = patch.get(cursor..end).ok_or("LMD1 Insert truncated")?;
+                out.extend_from_slice(slice);
+                cursor = end;
+            }
+            other => return Err(format!("unknown LMD1 opcode 0x{other:02x}")),
+        }
+    }
+    if out.len() != target_len {
+        return Err(format!(
+            "LMD1 output length mismatch: expected {target_len}, got {}",
+            out.len()
+        ));
+    }
+    Ok(out)
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize)]
@@ -521,6 +586,38 @@ fn download_with_curl(url: &str, dest: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn try_stage_delta_patch(
+    cache_dir: &Path,
+    version: &str,
+    download_url: &str,
+    expected_target_sha256: &str,
+    patch: &PlatformPatch,
+) -> Result<PathBuf, String> {
+    // Only apply binary delta patch when a cached previous archive exists (exact byte match).
+    let base_path = staged_artifact_path(cache_dir, &patch.from_version, download_url);
+    if !base_path.is_file() {
+        return Err("no cached base archive for delta patch".to_string());
+    }
+    let patch_file = stage_verified_download_with(
+        cache_dir,
+        &format!("{version}-patch"),
+        &patch.url,
+        &patch.sha256,
+        download_with_curl,
+    )?;
+    let base_bytes = fs::read(&base_path).map_err(|e| format!("read base archive: {e}"))?;
+    let patch_bytes = fs::read(&patch_file).map_err(|e| format!("read delta patch: {e}"))?;
+    let reconstructed = apply_delta_patch(&base_bytes, &patch_bytes)?;
+    let target = staged_artifact_path(cache_dir, version, download_url);
+    let part = cache_dir.join(format!(
+        "{}.patched.part",
+        target.file_name().and_then(|n| n.to_str()).unwrap_or("update")
+    ));
+    fs::write(&part, &reconstructed).map_err(|e| format!("write patched artifact: {e}"))?;
+    let _ = fs::remove_file(&patch_file);
+    verify_and_commit_staged_file(&part, &target, expected_target_sha256)
+}
+
 fn fetch_and_stage_update(url: &str, current_version: &str) -> UpdateStatus {
     let curl = if cfg!(target_os = "windows") {
         "curl.exe"
@@ -541,7 +638,14 @@ fn fetch_and_stage_update(url: &str, current_version: &str) -> UpdateStatus {
         Ok(m) => m,
         Err(err) => return UpdateStatus::Failed(format!("invalid latest.json: {err}")),
     };
-    let status = evaluate_manifest(&manifest, current_version, current_platform_key());
+    let platform_key = current_platform_key();
+    let matching_patch = manifest.platforms.get(platform_key).and_then(|p| {
+        p.patches
+            .iter()
+            .find(|patch| patch.from_version.trim_start_matches('v') == current_version.trim_start_matches('v'))
+            .cloned()
+    });
+    let status = evaluate_manifest(&manifest, current_version, platform_key);
     match status {
         UpdateStatus::Available {
             version,
@@ -556,6 +660,16 @@ fn fetch_and_stage_update(url: &str, current_version: &str) -> UpdateStatus {
                 };
             }
             let cache_dir = update_cache_dir();
+            // Fast path: try tiny LMD1 binary delta patch first if advertised for current_version.
+            if let Some(ref patch) = matching_patch
+                && let Ok(staged_path) =
+                    try_stage_delta_patch(&cache_dir, &version, &download_url, &sha256, patch)
+            {
+                return UpdateStatus::ReadyToApply {
+                    version,
+                    staged_path,
+                };
+            }
             match stage_verified_download_with(
                 &cache_dir,
                 &version,
@@ -1061,8 +1175,56 @@ pub fn render_update_banner(
         &text.small,
         &msg,
         4,
-        y0 + 3,
+        y0 + 3 - 16,
         ALIGN_LEFT,
         [255, 224, 96, 255],
     );
+}
+
+impl Drop for UpdateChecker {
+    fn drop(&mut self) {
+        // Silent apply-on-exit: if a verified update is already staged and the user did not
+        // disable auto-apply (`LOGMMO_NO_AUTO_APPLY=1`), atomically swap the app on exit so
+        // the next launch is silently on the newest release.
+        if self.applying || std::env::var_os("LOGMMO_NO_AUTO_APPLY").is_some() {
+            return;
+        }
+        if let UpdateStatus::ReadyToApply { staged_path, .. } = &self.status {
+            let _ = spawn_apply_script(staged_path, &self.fallback_url);
+        }
+    }
+}
+
+#[cfg(test)]
+mod delta_patch_tests {
+    use super::*;
+
+    #[test]
+    fn lmd1_delta_patch_reconstructs_target_and_verifies_sha256() {
+        let base = b"LogMMO-v0.1.0-alpha.5-payload-bytes";
+        let expected = b"LogMMO-v0.1.0-alpha.6-payload-bytes!";
+        let mut patch = Vec::new();
+        patch.extend_from_slice(b"LMD1");
+        patch.extend_from_slice(&(expected.len() as u64).to_le_bytes());
+        // Copy "LogMMO-v0.1.0-alpha." (20 bytes at offset 0)
+        patch.push(0x01);
+        patch.extend_from_slice(&0u32.to_le_bytes());
+        patch.extend_from_slice(&20u32.to_le_bytes());
+        // Insert "6"
+        patch.push(0x02);
+        patch.extend_from_slice(&1u32.to_le_bytes());
+        patch.extend_from_slice(b"6");
+        // Copy "-payload-bytes" (14 bytes at offset 21)
+        patch.push(0x01);
+        patch.extend_from_slice(&21u32.to_le_bytes());
+        patch.extend_from_slice(&14u32.to_le_bytes());
+        // Insert "!"
+        patch.push(0x02);
+        patch.extend_from_slice(&1u32.to_le_bytes());
+        patch.extend_from_slice(b"!");
+
+        let patched = apply_delta_patch(base, &patch).expect("patch applies");
+        assert_eq!(patched.as_slice(), expected);
+        assert_eq!(sha256_hex(&patched), sha256_hex(expected));
+    }
 }

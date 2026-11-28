@@ -31,6 +31,30 @@ pub const WORLD_MAP_BANNER_MESSAGE: u16 = 0x17;
 pub const WORLD_MAP_VISIT_FLAG_MIN: u16 = 398;
 pub const WORLD_MAP_VISIT_FLAG_MAX: u16 = 407;
 
+/// Canonical DBZ location name for a World Map `(0, 50)` hover banner `payload_id`
+/// (decoded from ROM UTF-16LE pointer table `0x0806C4E8`).
+/// Returns `None` for the open-sky catch-all (`payload_id == 85`) or unknown IDs.
+pub const fn banner_name(payload_id: u8) -> Option<&'static str> {
+    match payload_id {
+        14 => Some("BARREN WASTELAND"),
+        28 => Some("DIABLO DESERT"),
+        30 => Some("EAST DISTRICT 439"),
+        33 => Some("FUKUROU FOREST"),
+        34 => Some("GIANT AIRSHIP"),
+        44 => Some("HERCULE CITY"),
+        51 => Some("KAMI'S LOOKOUT"),
+        54 => Some("KYODAI PYRAMID"),
+        59 => Some("NATADAY VILLAGE"),
+        64 => Some("PAPAYA ISLAND"),
+        65 => Some("PILAF'S CASTLE"),
+        69 => Some("ROSHI'S ISLAND"),
+        73 => Some("SOUTHWEST FOREST"),
+        77 => Some("THIEVES DEN"),
+        83 => Some("WEST CITY"),
+        _ => None,
+    }
+}
+
 /// Maximum flight altitude step used by the World Map flight controller.
 pub const MAX_FLIGHT_ALTITUDE: u8 = 16;
 
@@ -175,15 +199,38 @@ impl WorldMapZones {
     /// Returns the most specific active banner zone containing `(x, y)` (smallest area wins so
     /// city icons take precedence over the full-map open-sky catch-all zone).
     pub fn banner_at(&self, x: i32, y: i32) -> Option<&WorldMapBannerZone> {
+        self.banner_at_filtered(x, y, |_| true)
+    }
+
+    /// Returns the most specific banner zone containing `(x, y)` whose activation predicate passes.
+    pub fn banner_at_filtered<F>(&self, x: i32, y: i32, mut is_open: F) -> Option<&WorldMapBannerZone>
+    where
+        F: FnMut(u32) -> bool,
+    {
         self.banners
             .iter()
-            .filter(|z| z.rect.contains(x, y))
+            .filter(|z| z.rect.contains(x, y) && is_open(z.activation))
             .min_by_key(|z| z.rect.area())
     }
 
     /// Returns the first landing zone containing `(x, y)`, if any.
     pub fn landing_at(&self, x: i32, y: i32) -> Option<&WorldMapLandingZone> {
-        self.landings.iter().find(|z| z.rect.contains(x, y))
+        self.landing_at_filtered(x, y, |_| true)
+    }
+
+    /// Returns the first landing zone containing `(x, y)` whose activation predicate passes.
+    pub fn landing_at_filtered<F>(
+        &self,
+        x: i32,
+        y: i32,
+        mut is_open: F,
+    ) -> Option<&WorldMapLandingZone>
+    where
+        F: FnMut(u32) -> bool,
+    {
+        self.landings
+            .iter()
+            .find(|z| z.rect.contains(x, y) && is_open(z.activation))
     }
 }
 

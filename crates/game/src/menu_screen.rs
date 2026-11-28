@@ -59,6 +59,8 @@ pub struct MenuFlow {
     saved: OptionsRecord,
     /// Frames left before the save select replaces the title after a New Game press.
     save_select_delay: Option<u8>,
+    /// 60 FPS animation tick driving Main Menu Ki embers, aura bloom, and specular sweep FX.
+    anim_tick: u32,
 }
 
 /// Ticks between the press that leaves the title for the save select and the frame the save
@@ -73,6 +75,7 @@ impl MenuFlow {
             background,
             saved: options,
             save_select_delay: None,
+            anim_tick: 0,
         }
     }
 
@@ -239,6 +242,7 @@ pub fn tick_menus(
     mut soundtrack: ResMut<Soundtrack>,
     mut sfx: MessageWriter<PlaySfx>,
 ) {
+    flow.anim_tick = flow.anim_tick.wrapping_add(1);
     if flow.save_select_delay_running() {
         if flow.count_save_select_delay() {
             *screen = Screen::SaveSelect;
@@ -372,13 +376,81 @@ fn compose_widescreen_main(
     let h = i32::try_from(vh).unwrap_or(240);
     let margin = safe_margin_x(w);
     let usable_w = (w - margin * 2).max(200);
+    let tick = flow.anim_tick as i32;
 
-    // 1. Top Hero Title Emblem Glass Card
+    // 0. 60 FPS Anime Ki-Aura Backdrop FX: rising golden/cyan Ki embers, soft ground horizon glow,
+    //    and pulsing radial energy bloom behind the title emblem.
+    let pulse = ((tick / 4) % 16) as i32;
+    let breath = if pulse < 8 { pulse } else { 15 - pulse }; // 0..7 smooth triangle wave
+    // Warm golden horizon aura along the lower screen edge
+    crate::ui_theme::blend_rect_in(frame, vw, vh, 0, h - 54, w, 34, [255, 168, 32, (10 + breath) as u8]);
+    crate::ui_theme::blend_rect_in(frame, vw, vh, 0, h - 28, w, 12, [255, 208, 72, (16 + breath * 2) as u8]);
+    // 22 rising Ki embers (deterministic seeds, staggered speed & horizontal sway)
+    for i in 0..22i32 {
+        let speed = 1 + (i % 3);
+        let base_x = ((i * 53 + 17) % w.max(1)).max(0);
+        let sway = (((tick / 6 + i * 3) % 8) - 4).abs() - 2;
+        let sx = (base_x + sway).clamp(2, w - 4);
+        let sy = h - 18 - ((tick * speed / 2 + i * 29) % (h - 16).max(1));
+        let is_cyan = i % 4 == 0;
+        let halo = if is_cyan {
+            [80, 224, 255, 52]
+        } else {
+            [255, 196, 48, 58]
+        };
+        let core = if is_cyan {
+            [210, 248, 255, 220]
+        } else {
+            [255, 244, 176, 230]
+        };
+        crate::ui_theme::blend_rect_in(frame, vw, vh, sx - 2, sy - 2, 5, 5, halo);
+        crate::ui_theme::blend_rect_in(frame, vw, vh, sx, sy, 2, 2, core);
+        // Subtle rising tail streak
+        crate::ui_theme::blend_rect_in(frame, vw, vh, sx, sy + 2, 1, 4 + (i % 3), halo);
+    }
+
+    // 1. Top Hero Title Emblem Glass Card with Super Saiyan Aura Bloom & Specular Sweep
     let ew = usable_w.min(284);
     let eh = 52;
     let ex = (w - ew) / 2;
     let ey = 12;
+    // Soft multi-layer golden Saiyan aura bloom radiating behind the title card
+    crate::ui_theme::blend_rect_in(
+        frame,
+        vw,
+        vh,
+        ex - 8 - breath / 2,
+        ey - 4,
+        ew + 16 + breath,
+        eh + 8,
+        [255, 184, 36, (22 + breath * 2) as u8],
+    );
+    crate::ui_theme::blend_rect_in(
+        frame,
+        vw,
+        vh,
+        ex - 3,
+        ey - 2,
+        ew + 6,
+        eh + 4,
+        [255, 224, 96, (34 + breath * 3) as u8],
+    );
     draw_glass_card(frame, vw, vh, ex, ey, ew, eh, GOLD_PRIMARY, GOLD_BRIGHT);
+    // Sweeping metallic gold specular light sheen gliding across the title card every ~2.5s
+    let sweep_x = ex - 24 + ((tick * 3) % (ew + 96));
+    if sweep_x > ex && sweep_x < ex + ew - 8 {
+        crate::ui_theme::blend_rect_in(frame, vw, vh, sweep_x, ey + 2, 14, eh - 4, [255, 244, 188, 28]);
+        crate::ui_theme::blend_rect_in(frame, vw, vh, sweep_x + 4, ey + 2, 5, eh - 4, [255, 252, 224, 48]);
+    }
+    // Subtle SSJ2 cyan electric spark flickers near top emblem corners
+    if (tick / 5) % 7 == 0 {
+        crate::ui_theme::blend_rect_in(frame, vw, vh, ex - 6, ey + 6, 8, 1, [160, 244, 255, 210]);
+        crate::ui_theme::blend_rect_in(frame, vw, vh, ex - 4, ey + 7, 1, 7, [224, 252, 255, 220]);
+    }
+    if (tick / 5) % 9 == 3 {
+        crate::ui_theme::blend_rect_in(frame, vw, vh, ex + ew - 2, ey + eh - 12, 9, 1, [160, 244, 255, 210]);
+        crate::ui_theme::blend_rect_in(frame, vw, vh, ex + ew + 3, ey + eh - 18, 1, 8, [224, 252, 255, 220]);
+    }
     // Subtle cyan specular accent strip beneath top edge
     fill_rect_in(frame, vw, vh, ex + 14, ey + 3, ew - 28, 1, CYAN_BRIGHT);
     draw_at_top_shadow(
@@ -459,7 +531,29 @@ fn compose_widescreen_main(
         let py = list_y0 + i32::try_from(idx).unwrap_or(0) * row_pitch;
         let label = menu_item_label(text, item.string_id);
         if item.selected {
+            // Breathing golden Ki aura glow around the selected button + glowing 4-Star Dragon Ball
+            crate::ui_theme::blend_rect_in(
+                frame,
+                vw,
+                vh,
+                pill_x - 2,
+                py - 2,
+                pill_w + 4,
+                row_h + 4,
+                [255, 196, 48, (28 + breath * 3) as u8],
+            );
             draw_selected_pill(frame, vw, vh, pill_x, py, pill_w, row_h, true);
+            // Glowing 4-Star Dragon Ball orb indicator on the left of the active pill
+            let db_x = pill_x + 7;
+            let db_y = py + (row_h - 8) / 2;
+            crate::ui_theme::blend_rect_in(frame, vw, vh, db_x - 2, db_y - 2, 12, 12, [255, 180, 32, (64 + breath * 6) as u8]);
+            fill_rect_in(frame, vw, vh, db_x + 1, db_y, 6, 8, [248, 136, 16, 255]);
+            fill_rect_in(frame, vw, vh, db_x, db_y + 1, 8, 6, [252, 168, 24, 255]);
+            fill_rect_in(frame, vw, vh, db_x + 1, db_y + 1, 4, 3, [255, 224, 96, 255]);
+            fill_rect_in(frame, vw, vh, db_x + 2, db_y + 3, 1, 1, [220, 28, 24, 255]);
+            fill_rect_in(frame, vw, vh, db_x + 5, db_y + 3, 1, 1, [220, 28, 24, 255]);
+            fill_rect_in(frame, vw, vh, db_x + 3, db_y + 5, 1, 1, [220, 28, 24, 255]);
+            fill_rect_in(frame, vw, vh, db_x + 5, db_y + 5, 1, 1, [220, 28, 24, 255]);
             draw_in_box_shadow(
                 frame,
                 vw,
