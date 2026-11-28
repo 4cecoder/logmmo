@@ -64,17 +64,16 @@ jobs:
 
   build-linux:
     name: Build Linux x86_64 (.tar.gz)
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, beasty]
     steps:
       - uses: actions/checkout@v4
       - name: Install Linux Bevy system dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libasound2-dev libudev-dev pkg-config libx11-dev libwayland-dev libxkbcommon-dev
+          if ! pkg-config --exists alsa libudev x11 wayland-client xkbcommon 2>/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y libasound2-dev libudev-dev pkg-config libx11-dev libwayland-dev libxkbcommon-dev
+          fi
       - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: "release-linux"
       - name: Package LogMMO Linux x86_64 tar.gz (BYOR)
         run: bash scripts/package_linux.sh --byor
       - uses: actions/upload-artifact@v4
@@ -86,32 +85,38 @@ jobs:
 
   build-android:
     name: Build Android arm64-v8a (.apk)
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, beasty]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
-          cache: "gradle"
-          cache-dependency-path: "android/**/*.gradle*"
-      - name: Ensure Android NDK 27
+      - name: Ensure Android SDK & NDK 27 (cached on beasty)
         run: |
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/cache/android-sdk}}"
+          mkdir -p "$SDK_ROOT"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-          if [ ! -d "$SDK_ROOT/ndk/27.2.12479018" ]; then
-            SDKMGR="$(command -v sdkmanager || echo "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager")"
-            yes | "$SDKMGR" --licenses >/dev/null 2>&1 || true
-            "$SDKMGR" --install "ndk;27.2.12479018"
+          if [ ! -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o /tmp/cmdline-tools.zip
+            mkdir -p "$SDK_ROOT/cmdline-tools"
+            unzip -qo /tmp/cmdline-tools.zip -d /tmp/cmdline-extract
+            rm -rf "$SDK_ROOT/cmdline-tools/latest"
+            mv /tmp/cmdline-extract/cmdline-tools "$SDK_ROOT/cmdline-tools/latest"
+            rm -rf /tmp/cmdline-tools.zip /tmp/cmdline-extract
+          fi
+          SDKMGR="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -d "$SDK_ROOT/ndk/27.2.12479018" ] || [ ! -d "$SDK_ROOT/platforms/android-35" ]; then
+            yes | "$SDKMGR" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
+            "$SDKMGR" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
           fi
           echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android
-      - uses: Swatinem/rust-cache@v2
-      - name: Install cargo-ndk
-        run: cargo install cargo-ndk --locked
+      - name: Ensure cargo-ndk
+        run: command -v cargo-ndk >/dev/null 2>&1 || cargo install cargo-ndk --locked
       - name: Decode Android Keystore (if configured)
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
