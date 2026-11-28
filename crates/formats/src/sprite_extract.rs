@@ -48,6 +48,8 @@ pub struct Profile {
     pub index: usize,
     pub address: u32,
     pub animations: Vec<Animation>,
+    /// Optional 256-byte palette index remap table referenced by header word `+0x04`.
+    pub palette_remap: Option<Vec<u8>>,
 }
 
 pub fn read_u32(rom: &[u8], address: u32) -> Option<u32> {
@@ -195,6 +197,9 @@ pub fn read_animation(rom: &[u8], slot: u32, table: u32) -> Option<Animation> {
 #[must_use]
 pub fn read_profile(rom: &[u8], index: usize, address: u32) -> Option<Profile> {
     let slot_count = u32::from(*rom_slice(rom, address)?.first()?).min(SLOT_COUNT);
+    let palette_remap = read_u32(rom, address.checked_add(4)?)
+        .filter(|&ptr| ptr >= ROM_BASE)
+        .and_then(|ptr| rom_slice(rom, ptr)?.get(..256).map(<[u8]>::to_vec));
     let animations = (0..slot_count)
         .filter_map(|slot| {
             let table = read_u32(rom, address.checked_add(FIRST_SLOT_OFFSET + slot * 4)?)?;
@@ -205,6 +210,7 @@ pub fn read_profile(rom: &[u8], index: usize, address: u32) -> Option<Profile> {
         index,
         address,
         animations,
+        palette_remap,
     })
 }
 

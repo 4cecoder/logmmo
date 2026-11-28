@@ -75,11 +75,15 @@ fn main() -> Result<(), Box<dyn Error>> {
                 "directions": directions,
             }));
         }
-        manifest_profiles.push(json!({
+        let mut entry = json!({
             "index": profile.index,
             "address": format!("{:#010x}", profile.address),
             "animations": animations,
-        }));
+        });
+        if let Some(remap) = &profile.palette_remap {
+            entry["palette_remap"] = json!(remap);
+        }
+        manifest_profiles.push(entry);
     }
 
     let animation_count: usize = profiles
