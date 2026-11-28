@@ -298,81 +298,240 @@ class GameActivity : ComponentActivity() {
                 }
             }
 
-            // Always-accessible 1-tap translucent Bug Report pill (top-center-right, out of thumb zones)
+            // Always-accessible 1-tap translucent Bug Report pill (top-left, cleanly out of the way)
             Surface(
                 onClick = { openBugReporter() },
-                color = Color(0x99121B36),
-                shape = RoundedCornerShape(14.dp),
+                color = Color(0x88101830),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
+                    .align(Alignment.TopStart)
                     .displayCutoutPadding()
-                    .padding(top = 10.dp, end = 64.dp),
+                    .padding(top = 8.dp, start = 10.dp),
             ) {
                 Text(
                     text = "BUG",
                     color = SaiyanGold,
                     style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                 )
             }
 
             if (showBugDialog) {
-                AlertDialog(
-                    onDismissRequest = { showBugDialog = false },
-                    title = { Text("Report Bug (Android)") },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // Full-screen landscape-native Bug Reporter with custom compact QWERTY keyboard
+                // (never triggers Android's giant native IME, keeping Save/Cancel always visible).
+                val rows = listOf(
+                    listOf("Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"),
+                    listOf("A", "S", "D", "F", "G", "H", "J", "K", "L"),
+                    listOf("Z", "X", "C", "V", "B", "N", "M", "DEL"),
+                )
+                val quickTags = listOf("ANIM", "STUCK", "UI", "FLIGHT", "AUDIO", "HITBOX")
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xEB080E20))
+                        .displayCutoutPadding()
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        // 1. Top Header Bar: Title + Category Chips + Always-Visible Action Buttons
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = "BUG REPORT",
+                                    color = SaiyanGold,
+                                    style = MaterialTheme.typography.titleSmall,
+                                )
+                                listOf("BUG", "VISUAL", "AUDIO", "UX").forEach { cat ->
+                                    val selected = bugCategory == cat
+                                    Surface(
+                                        onClick = { bugCategory = cat },
+                                        color = if (selected) SaiyanGold else Color(0xFF1A2544),
+                                        shape = RoundedCornerShape(8.dp),
+                                    ) {
+                                        Text(
+                                            text = cat,
+                                            color = if (selected) Color(0xFF0A1024) else Color(0xFFD8E4FF),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = { showBugDialog = false },
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                    modifier = Modifier.height(32.dp),
+                                ) {
+                                    Text("Cancel", style = MaterialTheme.typography.labelMedium)
+                                }
+                                OutlinedButton(
+                                    onClick = { saveBugReport(openWeb = true) },
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                    modifier = Modifier.height(32.dp),
+                                ) {
+                                    Text("GitHub", style = MaterialTheme.typography.labelMedium)
+                                }
+                                Button(
+                                    onClick = { saveBugReport(openWeb = false) },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Color(0xFF22C55E),
+                                        contentColor = Color(0xFF04140A),
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                                    modifier = Modifier.height(32.dp),
+                                ) {
+                                    Text("SAVE", style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+
+                        // 2. Middle Row: Captured Screenshot Preview (left) + Live Note Box & Quick Tags (right)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth().weight(0.38f),
+                        ) {
                             bugSnapshot?.let { snap ->
                                 Image(
                                     bitmap = snap.asImageBitmap(),
                                     contentDescription = "Captured frame",
                                     contentScale = ContentScale.Fit,
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(110.dp)
+                                        .fillMaxHeight()
+                                        .aspectRatio(16f / 9f)
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(Color.Black),
                                 )
                             }
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.fillMaxWidth(),
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
                             ) {
-                                listOf("BUG", "VISUAL", "AUDIO", "UX").forEach { cat ->
-                                    FilterChip(
-                                        selected = bugCategory == cat,
-                                        onClick = { bugCategory = cat },
-                                        label = { Text(cat) },
+                                Surface(
+                                    color = Color(0xFF101933),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.fillMaxWidth().weight(1f),
+                                ) {
+                                    Text(
+                                        text = if (bugNote.isEmpty()) "Tap keys below to describe bug..." else "${bugNote}_",
+                                        color = if (bugNote.isEmpty()) Color(0xFF7A8DB3) else Color(0xFFF4F8FF),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                     )
                                 }
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    quickTags.forEach { tag ->
+                                        Surface(
+                                            onClick = {
+                                                bugNote = if (bugNote.isEmpty()) tag.lowercase() else "$bugNote ${tag.lowercase()}"
+                                            },
+                                            color = Color(0xFF1E2D52),
+                                            shape = RoundedCornerShape(6.dp),
+                                        ) {
+                                            Text(
+                                                text = "+$tag",
+                                                color = Color(0xFFA8C8FF),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                            )
+                                        }
+                                    }
+                                }
                             }
-                            OutlinedTextField(
-                                value = bugNote,
-                                onValueChange = { bugNote = it },
-                                label = { Text("What happened?") },
-                                placeholder = { Text("e.g. Gohan didn't land on pad") },
-                                minLines = 2,
-                                maxLines = 4,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
                         }
-                    },
-                    confirmButton = {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = { saveBugReport(openWeb = true) }) {
-                                Text("GitHub")
+
+                        // 3. Compact Custom Landscape QWERTY Keyboard (zero native IME!)
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.fillMaxWidth().weight(0.50f),
+                        ) {
+                            rows.forEach { rowKeys ->
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.fillMaxWidth().weight(1f),
+                                ) {
+                                    rowKeys.forEach { key ->
+                                        val isDel = key == "DEL"
+                                        Surface(
+                                            onClick = {
+                                                if (hapticsEnabled) {
+                                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                                }
+                                                bugNote = if (isDel) {
+                                                    bugNote.dropLast(1)
+                                                } else {
+                                                    bugNote + key.lowercase()
+                                                }
+                                            },
+                                            color = if (isDel) Color(0xFF4A1D2A) else Color(0xFF1A2646),
+                                            shape = RoundedCornerShape(6.dp),
+                                            modifier = Modifier
+                                                .weight(if (isDel) 1.5f else 1f)
+                                                .fillMaxHeight(),
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    text = if (isDel) "⌫" else key,
+                                                    color = if (isDel) Color(0xFFFFB4C0) else Color(0xFFF0F5FF),
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
-                            Button(onClick = { saveBugReport(openWeb = false) }) {
-                                Text("Save")
+                            // Bottom spacebar + clear + instant save row
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth().weight(0.95f),
+                            ) {
+                                Surface(
+                                    onClick = { bugNote = "" },
+                                    color = Color(0xFF282238),
+                                    shape = RoundedCornerShape(6.dp),
+                                    modifier = Modifier.weight(1.2f).fillMaxHeight(),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text("CLEAR", color = Color(0xFFCBD5E1), style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
+                                Surface(
+                                    onClick = { bugNote += " " },
+                                    color = Color(0xFF1D2C52),
+                                    shape = RoundedCornerShape(6.dp),
+                                    modifier = Modifier.weight(4.5f).fillMaxHeight(),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text("SPACE", color = Color(0xFFE2ECFF), style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
+                                Surface(
+                                    onClick = { saveBugReport(openWeb = false) },
+                                    color = Color(0xFF22C55E),
+                                    shape = RoundedCornerShape(6.dp),
+                                    modifier = Modifier.weight(1.6f).fillMaxHeight(),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text("SAVE", color = Color(0xFF04140A), style = MaterialTheme.typography.labelLarge)
+                                    }
+                                }
                             }
                         }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { showBugDialog = false }) {
-                            Text("Cancel")
-                        }
-                    },
-                )
+                    }
+                }
             }
 
             if (showFps) {

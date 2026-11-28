@@ -195,6 +195,9 @@ const RUN_BONK_FRAMES: u8 = 18;
 const RUN_BONK_SFX: usize = 29;
 /// Wall-bonk stun animation slot (`sub_8012DEE` calls `sub_800ECDA(a2, 9)`).
 const BONK_SLOT: usize = 9;
+/// Authentic GBA HP-zero defeat/collapse animation slot (`0x11` = `17`, confirmed from
+/// `FUN_0801070E` -> `buus_formats::player_states::DEFEAT_FRAME_INDEX`).
+const DEFEAT_SLOT: usize = buus_formats::player_states::DEFEAT_FRAME_INDEX as usize;
 /// Camera screen-shake frames on sprint wall-bonk (`sub_800797C(8, 100)`).
 const BONK_SHAKE_FRAMES: u8 = 8;
 
@@ -2233,7 +2236,7 @@ impl FieldScene {
     fn current_player_pose(&self) -> (usize, usize) {
         match &self.defeat {
             Some(sequence) => (
-                BONK_SLOT,
+                DEFEAT_SLOT,
                 usize::from(((256u16.saturating_sub(sequence.brightness())) / 80).min(2)),
             ),
             None if self.supply_pickup.is_some() => (PICKUP_CELEBRATE_SLOT, 0),
@@ -3225,10 +3228,13 @@ impl FieldScene {
         // prone flight) store animation frames in the outer index (`0..3`) and front/back view
         // in the inner frame index (`0 = facing camera`, `1 = facing away / back view`),
         // visually verified on Gohan profile 97 (`BUG-0043`).
-        let (player_slot, player_dir, player_frame) = if self.key.group
-            == buus_formats::world_map::WORLD_MAP_GROUP
+        let (player_slot, player_dir, player_frame) = if let Some(sequence) = self.defeat.as_ref() {
+            // `DEFEAT_SLOT` (`0x11` = 17, `FUN_0801070E`) stores collapse keyframes `0..=2` in
+            // the outer index and facing direction (`0..=3`) in the inner frame index.
+            let step = usize::from(((256u16.saturating_sub(sequence.brightness())) / 80).min(2));
+            (DEFEAT_SLOT, step, self.direction)
+        } else if self.key.group == buus_formats::world_map::WORLD_MAP_GROUP
             && self.key.area_id == buus_formats::world_map::WORLD_MAP_AREA_ID
-            && self.defeat.is_none()
             && !self.transformation.is_animating()
         {
             let anim = usize::try_from((self.anim_tick / 8) % 4).unwrap_or(0);
@@ -4649,10 +4655,13 @@ impl FieldScene {
         // prone flight) store animation frames in the outer index (`0..3`) and front/back view
         // in the inner frame index (`0 = facing camera`, `1 = facing away / back view`),
         // visually verified on Gohan profile 97 (`BUG-0043`).
-        let (player_slot, player_dir, player_frame) = if self.key.group
-            == buus_formats::world_map::WORLD_MAP_GROUP
+        let (player_slot, player_dir, player_frame) = if let Some(sequence) = self.defeat.as_ref() {
+            // `DEFEAT_SLOT` (`0x11` = 17, `FUN_0801070E`) stores collapse keyframes `0..=2` in
+            // the outer index and facing direction (`0..=3`) in the inner frame index.
+            let step = usize::from(((256u16.saturating_sub(sequence.brightness())) / 80).min(2));
+            (DEFEAT_SLOT, step, self.direction)
+        } else if self.key.group == buus_formats::world_map::WORLD_MAP_GROUP
             && self.key.area_id == buus_formats::world_map::WORLD_MAP_AREA_ID
-            && self.defeat.is_none()
             && !self.transformation.is_animating()
         {
             let anim = usize::try_from((self.anim_tick / 8) % 4).unwrap_or(0);
