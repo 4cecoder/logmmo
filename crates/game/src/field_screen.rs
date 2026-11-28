@@ -3217,9 +3217,32 @@ impl FieldScene {
 
         let (slot, frame_index) = self.current_player_pose();
         let profile = self.player_profile();
+        // On World Map (0, 50, 1), GBA flight slots `13` (upright hover) and `14` (vertical
+        // prone flight) store animation frames in the outer index (`0..3`) and front/back view
+        // in the inner frame index (`0 = facing camera`, `1 = facing away / back view`),
+        // visually verified on Gohan profile 97 (`BUG-0043`).
+        let (player_slot, player_dir, player_frame) = if self.key.group
+            == buus_formats::world_map::WORLD_MAP_GROUP
+            && self.key.area_id == buus_formats::world_map::WORLD_MAP_AREA_ID
+            && self.defeat.is_none()
+            && !self.transformation.is_animating()
+        {
+            let anim = usize::try_from((self.anim_tick / 8) % 4).unwrap_or(0);
+            if !self.walking {
+                (FLY_HOVER_SLOT, 0, usize::from(self.direction == UP))
+            } else if self.direction == DOWN {
+                (FLY_DOWN_SLOT, anim, 0)
+            } else if self.direction == UP {
+                (FLY_DOWN_SLOT, anim, 1)
+            } else {
+                (FLY_PRONE_SLOT, self.direction, anim % 2)
+            }
+        } else {
+            (slot, self.direction, frame_index)
+        };
         let player = match self
             .sprites
-            .frame(profile, slot, self.direction, frame_index)?
+            .frame(profile, player_slot, player_dir, player_frame)?
         {
             Some(frame) => Some(frame),
             None if self.defeat.is_some() => match self
@@ -4618,9 +4641,32 @@ impl FieldScene {
     pub(crate) fn compose(&self) -> Result<Vec<u8>, Box<dyn Error>> {
         let (slot, frame_index) = self.current_player_pose();
         let profile = self.player_profile();
+        // On World Map (0, 50, 1), GBA flight slots `13` (upright hover) and `14` (vertical
+        // prone flight) store animation frames in the outer index (`0..3`) and front/back view
+        // in the inner frame index (`0 = facing camera`, `1 = facing away / back view`),
+        // visually verified on Gohan profile 97 (`BUG-0043`).
+        let (player_slot, player_dir, player_frame) = if self.key.group
+            == buus_formats::world_map::WORLD_MAP_GROUP
+            && self.key.area_id == buus_formats::world_map::WORLD_MAP_AREA_ID
+            && self.defeat.is_none()
+            && !self.transformation.is_animating()
+        {
+            let anim = usize::try_from((self.anim_tick / 8) % 4).unwrap_or(0);
+            if !self.walking {
+                (FLY_HOVER_SLOT, 0, usize::from(self.direction == UP))
+            } else if self.direction == DOWN {
+                (FLY_DOWN_SLOT, anim, 0)
+            } else if self.direction == UP {
+                (FLY_DOWN_SLOT, anim, 1)
+            } else {
+                (FLY_PRONE_SLOT, self.direction, anim % 2)
+            }
+        } else {
+            (slot, self.direction, frame_index)
+        };
         let player = match self
             .sprites
-            .frame(profile, slot, self.direction, frame_index)?
+            .frame(profile, player_slot, player_dir, player_frame)?
         {
             Some(frame) => Some(frame),
             None if self.defeat.is_some() => match self

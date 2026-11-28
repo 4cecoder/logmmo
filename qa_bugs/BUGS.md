@@ -7,7 +7,7 @@ Agents: run `uv run python scripts/bugs.py fix <BUG-ID> "<resolution>"` to clear
 
 _No open bugs._
 
-## Fixed / Cleared (42)
+## Fixed / Cleared (43)
 
 - [x] **BUG-0001** `[BUG]` can't get to the inventory menu on pc -> _Extracted header+0x04 256-byte palette_remap tables across all 65 palette-shifted profiles in sprite_extract.rs and extract-sprites.rs (a43112c), preserving King Yemma 96x64 multi-OAM sprites_
 - [x] **BUG-0002** `[BUG]` when i open a chest character doesn't raise the item above head like it does in rom -> _Triggered SupplyPickupEffect overhead item-raise celebration (slot 12 + floating glowing item + sparkles) on chest pickups_
@@ -51,3 +51,4 @@ _No open bugs._
 - [x] **BUG-0040** `[BUG]` gohan doesn't switch to flying animation and the sky gets taken out completely ... weird feeling... we used to have that feeling of 2.5d -> _Restored true 2.5D Perspective Horizon & DBZ Daylight Sky on World Map (0,50,1) in field_view.rs with cerulean sky dome, distant horizon cloud bank, smooth bilinear perspective Earth plane, atmospheric horizon fog, and 2.5D-projected landing beacons & airborne shadow_
 - [x] **BUG-0041** `[BUG]` gohan just walking on air not flight position although the bounce is there making it look cool -> _Switched World Map (0,50,1) player animation in field_screen.rs::current_player_pose to authentic ROM flight slots (13=Hover, 14=Horizontal DBZ Cruise Flight, 15=Boost Flight) visually verified on Gohan profile 97_
 - [x] **BUG-0042** `[BUG]` gohan doesn't land back on pad -> _Wired accessor 69 (0x45) on player slots in script_actors.rs to glide Gohan down at 4 px/frame from sky staging onto the exact World Map Circle pad (32,160 Hercule City / 416,360 West City), and switched horizontal/ascending World Map flight to prone slot 16 (S16) + downward prone slot 14 (S14); E2E verified_
+- [x] **BUG-0043** `[BUG]` idle flight facing camera is incorrect animation pose and moving directly away from camera is wrong animatin but angled flight and left and right good -> _Fixed World Map (0,50,1) idle hover and away-from-camera (UP) flight poses in field_screen.rs using visually-verified GBA slot layout: S13 d0 f0/f1 for steady upright hover, S14 d0..3 f1 for back-view prone flight away from camera, S14 d0..3 f0 for toward-camera prone flight, and S16 d2/d3 for left/right prone flight_
