@@ -537,6 +537,9 @@ pub struct FieldScene {
     defeat_packages: DefeatPackages,
     /// The defeat package a fighter's death started this frame, for the cutscene screen to run.
     pub(crate) pending_defeat: Option<u16>,
+    /// Queued defeat packages when multiple scripted fighters die on the same frame (e.g. both
+    /// Satan City bank robbers killed simultaneously by Electric Kamehameha in `(3, 1, 1)`).
+    pending_defeat_queue: std::collections::VecDeque<u16>,
     /// The package a struck package door starts (its type record's word `+4`, `technique_doors`); the cutscene
     /// screen takes it (`hand_to_cutscene`).
     pub(crate) pending_door_package: Option<u16>,
@@ -784,6 +787,7 @@ impl FieldScene {
             pending_level_up: None,
             defeat_packages,
             pending_defeat: None,
+            pending_defeat_queue: std::collections::VecDeque::new(),
             pending_door_package: None,
             slot_spawns: BTreeMap::new(),
             last_slot_positions: BTreeMap::new(),
@@ -4142,7 +4146,11 @@ impl FieldScene {
             // The original keeps the dead fighter in the world list (count 5 after the cave kill) for
             // its package to talk and walk.
             object.stand_down();
-            self.pending_defeat.get_or_insert(package);
+            if self.pending_defeat.is_none() {
+                self.pending_defeat = Some(package);
+            } else {
+                self.pending_defeat_queue.push_back(package);
+            }
         }
         if !bursts.is_empty() {
             self.pending_sfx.push(28);
@@ -4899,7 +4907,14 @@ fn hand_to_cutscene(field: &mut FieldScene, cutscene: &mut CutsceneFlow) -> bool
     {
         return cutscene.start_on_entry(package, field.state_for_cutscene());
     }
-    if let Some(package) = field.pending_defeat.take() {
+    if let Some(package) = field
+        .pending_defeat
+        .take()
+        .or_else(|| field.pending_defeat_queue.pop_front())
+    {
+        if field.pending_defeat.is_none() {
+            field.pending_defeat = field.pending_defeat_queue.pop_front();
+        }
         return cutscene.start(package, field.state_for_cutscene());
     }
     if let Some(package) = field.pending_door_package.take() {

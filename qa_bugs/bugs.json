@@ -1,5 +1,5 @@
 {
-  "next_id": 24,
+  "next_id": 25,
   "bugs": [
     {
       "id": "BUG-0001",
@@ -976,6 +976,223 @@
       "created_at": 1795839892,
       "fixed_at": 1795840508,
       "resolution": "Allowed ObjectRole::Unknown FieldObjects with HP counters (e.g. Bazooka enemy type 75 in 2,14,1) to spawn as hittable enemies"
+    },
+    {
+      "id": "BUG-0024",
+      "status": "fixed",
+      "category": "BUG",
+      "note": "doesn't change into great sayaiman or something or golden hair idk but scene stops and sprites all freeze idk how to continue and finish the scene",
+      "screenshot": "shots/BUG-0024.png",
+      "save_snapshot": "saves/BUG-0024.eep",
+      "telemetry": {
+        "screen": "Field",
+        "map": [
+          3,
+          1,
+          1
+        ],
+        "player_pixels": [
+          174,
+          96
+        ],
+        "hp": [
+          74,
+          85
+        ],
+        "ki": [
+          20,
+          85
+        ],
+        "active_technique": 6,
+        "zenie": 500,
+        "player_pose": [
+          0,
+          0
+        ],
+        "object_count": 7,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": [
+          true,
+          false,
+          false
+        ],
+        "details": {
+          "active_cutscene": {
+            "opponent_bar": null,
+            "pending_talk": null,
+            "pending_zone": null,
+            "script_busy": false
+          },
+          "build": {
+            "arch": "aarch64",
+            "os": "macos",
+            "version": "0.1.0-alpha.5"
+          },
+          "camera_and_bounds": {
+            "camera": [
+              66,
+              16
+            ],
+            "map_size": [
+              641,
+              241
+            ]
+          },
+          "leader": {
+            "active_form": null,
+            "character_id": 10,
+            "index": 1,
+            "name": "Gohan",
+            "portrait_id": 39,
+            "sprite_profile": 97,
+            "transform_phase": "Idle"
+          },
+          "player_timers": {
+            "bonk_frames": 0,
+            "defeat_active": false,
+            "entry_fade": false,
+            "invuln_frames": 0,
+            "melee_frames": 0,
+            "supply_pickup_id": null
+          },
+          "visible_objects": [
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                392,
+                144
+              ],
+              "profile": 194,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                352,
+                160
+              ],
+              "profile": 170,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                424,
+                152
+              ],
+              "profile": 284,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                208,
+                112
+              ],
+              "profile": 195,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                112,
+                208
+              ],
+              "profile": 171,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 0,
+              "placement": -1,
+              "pos": [
+                88,
+                -32
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 1,
+              "placement": -1,
+              "pos": [
+                24,
+                144
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 2,
+              "placement": -1,
+              "pos": [
+                152,
+                128
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": 6,
+              "pos": [
+                55,
+                101
+              ],
+              "profile": 60,
+              "slot": 70
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": 7,
+              "pos": [
+                69,
+                101
+              ],
+              "profile": 225,
+              "slot": 235
+            }
+          ]
+        }
+      },
+      "created_at": 1795841642,
+      "fixed_at": 1795841967,
+      "resolution": "Added pending_defeat_queue (VecDeque) so simultaneous scripted fighter defeats (e.g. both Satan City bank robbers killed by Electric Kamehameha -> packages 126 & 127) never drop the second defeat package"
     }
   ]
 }
