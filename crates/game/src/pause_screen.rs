@@ -608,13 +608,16 @@ pub fn handle_pause_tap(menu: &mut PauseMenu, gx: i32, gy: i32) -> PauseOutcome 
             }
         }
         PauseTab::Options => {
-            // Sub-page pill bar (`AUDIO` / `CONTROLS` / `SYSTEM`)
-            let sub_w = (CONTENT_W - 8) / 3;
-            for page in 0..3u8 {
+            // Sub-page pill bar (`AUDIO` / `CONTROLS` / `SYSTEM` / `CO-OP`)
+            let sub_w = (CONTENT_W - 12) / 4;
+            for page in 0..4u8 {
                 let sx = CONTENT_X + i32::from(page) * (sub_w + 4);
                 if hit_rect(gx, gy, sx, OPT_SUBTAB_Y, sub_w, OPT_SUBTAB_H) {
                     if let Ok(mut o) = remaster_options_lock().lock() {
                         o.page = page;
+                    }
+                    if page == 3 {
+                        crate::net_coop::ensure_lan_discovery_listener();
                     }
                     menu.set_options_cursor(0);
                     return PauseOutcome::Stay;
@@ -683,6 +686,29 @@ pub fn handle_pause_tap(menu: &mut PauseMenu, gx: i32, gy: i32) -> PauseOutcome 
                     }
                     (2, 2) => return PauseOutcome::Credits,
                     (2, 3) => return PauseOutcome::Sleep,
+                    (3, 0) => {
+                        crate::net_coop::enqueue_coop_command(crate::net_coop::CoopUiCommand::Host {
+                            name: "Host".to_string(),
+                        });
+                    }
+                    (3, 1) => {
+                        let target = std::env::var("LOGMMO_COOP_HOST")
+                            .ok()
+                            .filter(|s| !s.trim().is_empty())
+                            .or_else(crate::net_coop::discovered_lan_host)
+                            .unwrap_or_else(|| {
+                                format!("127.0.0.1:{}", buus_formats::coop::DEFAULT_COOP_PORT)
+                            });
+                        crate::net_coop::enqueue_coop_command(crate::net_coop::CoopUiCommand::Join {
+                            addr: target,
+                            name: "Z-Fighter".to_string(),
+                        });
+                    }
+                    (3, 2) => {
+                        crate::net_coop::enqueue_coop_command(
+                            crate::net_coop::CoopUiCommand::Disconnect,
+                        );
+                    }
                     _ => {}
                 }
                 break;
@@ -2097,9 +2123,9 @@ fn draw_options_panel(
     let rem = remaster_options_snapshot();
     let cursor = menu.options_cursor();
 
-    // 1. Multi-page Options sub-tabs (`AUDIO` | `CONTROLS` | `SYSTEM`)
-    let sub_labels = ["1. AUDIO", "2. CONTROLS", "3. SYSTEM"];
-    let sub_w = (CONTENT_W - 8) / 3;
+    // 1. Multi-page Options sub-tabs (`AUDIO` | `CONTROLS` | `SYSTEM` | `CO-OP`)
+    let sub_labels = ["AUDIO", "CTRL", "SYSTEM", "CO-OP"];
+    let sub_w = (CONTENT_W - 12) / 4;
     for (idx, &label) in sub_labels.iter().enumerate() {
         let sx = CONTENT_X + i32::try_from(idx).unwrap_or(0) * (sub_w + 4);
         let active = rem.page as usize == idx;
@@ -2131,6 +2157,7 @@ fn draw_options_panel(
     let labels: &[&str] = match rem.page {
         1 => &["TOUCH HUD", "FLOAT STICK", "OPACITY", "HAPTICS"],
         2 => &["SHOW FPS", "AUTO UPDATE", "CREDITS", "SLEEP MODE"],
+        3 => &["HOST LAN", "JOIN LAN", "DISCONNECT", "STATUS"],
         _ => &["SFX VOL", "MUSIC VOL", "TEXT SPD"],
     };
 
@@ -2338,6 +2365,65 @@ fn draw_options_panel(
                     vh,
                     &text.small,
                     "OPEN >",
+                    CONTENT_X + CONTENT_W - 10,
+                    ry,
+                    OPT_PAGE_ROW_H,
+                    ALIGN_RIGHT,
+                    RGBA_GOLD_TEXT,
+                );
+            }
+            (3, 0) => {
+                draw_in_box(
+                    frame,
+                    vw,
+                    vh,
+                    &text.small,
+                    "START :7777 >",
+                    CONTENT_X + CONTENT_W - 10,
+                    ry,
+                    OPT_PAGE_ROW_H,
+                    ALIGN_RIGHT,
+                    [110, 255, 190, 255],
+                );
+            }
+            (3, 1) => {
+                let target = crate::net_coop::discovered_lan_host()
+                    .unwrap_or_else(|| "AUTO SCAN >".to_string());
+                draw_in_box(
+                    frame,
+                    vw,
+                    vh,
+                    &text.small,
+                    &target,
+                    CONTENT_X + CONTENT_W - 10,
+                    ry,
+                    OPT_PAGE_ROW_H,
+                    ALIGN_RIGHT,
+                    [110, 240, 255, 255],
+                );
+            }
+            (3, 2) => {
+                draw_in_box(
+                    frame,
+                    vw,
+                    vh,
+                    &text.small,
+                    "SOLO >",
+                    CONTENT_X + CONTENT_W - 10,
+                    ry,
+                    OPT_PAGE_ROW_H,
+                    ALIGN_RIGHT,
+                    [255, 168, 168, 255],
+                );
+            }
+            (3, 3) => {
+                let status = crate::net_coop::coop_status_summary();
+                draw_in_box(
+                    frame,
+                    vw,
+                    vh,
+                    &text.small,
+                    &status,
                     CONTENT_X + CONTENT_W - 10,
                     ry,
                     OPT_PAGE_ROW_H,

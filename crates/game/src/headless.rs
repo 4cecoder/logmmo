@@ -76,6 +76,7 @@ impl HeadlessGame {
         world.insert_resource(save);
         world.insert_resource(SaveSelectFlow::default());
         world.insert_resource(FieldScene::load(assets)?);
+        world.insert_resource(crate::net_coop::NetCoop::offline());
         world.insert_resource(CutsceneFlow::load(assets)?);
         world.insert_resource(PauseFlow::default());
         world.insert_resource(PauseArt::load(assets)?);
@@ -99,7 +100,10 @@ impl HeadlessGame {
             Screen::Menus => self.run_pair(tick_menus, render_menus),
             Screen::SaveSelect => self.run_pair(tick_save_select, render_save_select),
             Screen::Cutscene => self.run_pair(tick_cutscene, render_cutscene),
-            Screen::Field => self.run_pair(tick_field, render_field),
+            Screen::Field => {
+                self.run_pair(tick_field, crate::net_coop::tick_net_coop)?;
+                self.run_pair(crate::net_coop::tick_net_coop, render_field)
+            }
             Screen::Pause => self.run_pair(tick_pause, render_pause),
             Screen::Credits => self.run_pair(tick_credits, render_credits),
             Screen::Sleep => self.run_pair(tick_sleep, render_sleep),

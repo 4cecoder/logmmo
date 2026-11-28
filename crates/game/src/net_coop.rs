@@ -902,6 +902,115 @@ fn poll_client(client: &mut ClientRuntime, last_status: &mut Option<String>) {
     }
 }
 
+/// UDP LAN auto-discovery beacon port so Android & desktop clients find a local host with 1 tap.
+pub const COOP_DISCOVERY_PORT: u16 = 19478;
+
+/// Thread-safe UI command channel so Main Menu (`MULTIPLAYER`) and Pause -> Options -> `CO-OP`
+/// can start hosting, join a discovered LAN host, or disconnect seamlessly on desktop & Android.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum CoopUiCommand {
+    Host { name: String },
+    Join { addr: String, name: String },
+    Disconnect,
+}
+
+static COOP_CMD_QUEUE: std::sync::OnceLock<std::sync::Mutex<Vec<CoopUiCommand>>> =
+    std::sync::OnceLock::new();
+static COOP_STATUS_TEXT: std::sync::OnceLock<std::sync::Mutex<String>> =
+    std::sync::OnceLock::new();
+static DISCOVERED_LAN_HOST: std::sync::OnceLock<std::sync::Mutex<Option<String>>> =
+    std::sync::OnceLock::new();
+static DISCOVERY_STARTED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+fn set_coop_status_text(text: impl Into<String>) {
+    if let Ok(mut guard) = COOP_STATUS_TEXT
+        .get_or_init(|| std::sync::Mutex::new("OFFLINE".to_string()))
+        .lock()
+    {
+        *guard = text.into();
+    }
+}
+
+/// Returns a short UI-friendly status string (`OFFLINE`, `HOST :7777 (2P)`, `CO-OP (2P)`, etc.).
+pub fn coop_status_summary() -> String {
+    COOP_STATUS_TEXT
+        .get_or_init(|| std::sync::Mutex::new("OFFLINE".to_string()))
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_else(|_| "OFFLINE".to_string())
+}
+
+/// Returns the most recently heard LAN host `ip:port` via UDP auto-discovery, if any.
+pub fn discovered_lan_host() -> Option<String> {
+    ensure_lan_discovery_listener();
+    DISCOVERED_LAN_HOST
+        .get_or_init(|| std::sync::Mutex::new(None))
+        .lock()
+        .ok()
+        .and_then(|g| g.clone())
+}
+
+/// Queues a co-op action (`Host`, `Join`, `Disconnect`) from Main Menu or Pause -> Options -> CO-OP.
+pub fn enqueue_coop_command(cmd: CoopUiCommand) {
+    ensure_lan_discovery_listener();
+    if let Ok(mut q) = COOP_CMD_QUEUE
+        .get_or_init(|| std::sync::Mutex::new(Vec::new()))
+        .lock()
+    {
+        q.push(cmd);
+    }
+}
+
+fn drain_coop_commands() -> Vec<CoopUiCommand> {
+    COOP_CMD_QUEUE
+        .get_or_init(|| std::sync::Mutex::new(Vec::new()))
+        .lock()
+        .map(|mut q| std::mem::take(&mut *q))
+        .unwrap_or_default()
+}
+
+/// Starts a lightweight background UDP listener on `COOP_DISCOVERY_PORT` to discover LAN hosts.
+pub fn ensure_lan_discovery_listener() {
+    if DISCOVERY_STARTED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    std::thread::spawn(|| {
+        let Ok(sock) = std::net::UdpSocket::bind(("0.0.0.0", COOP_DISCOVERY_PORT)) else {
+            return;
+        };
+        let _ = sock.set_read_timeout(Some(Duration::from_secs(2)));
+        let mut buf = [0u8; 128];
+        loop {
+            if let Ok((n, src)) = sock.recv_from(&mut buf)
+                && let Ok(msg) = std::str::from_utf8(&buf[..n])
+                && let Some(rest) = msg.strip_prefix("LOGMMO_HOST:")
+            {
+                let port: u16 = rest
+                    .split(':')
+                    .next()
+                    .and_then(|p| p.parse().ok())
+                    .unwrap_or(DEFAULT_COOP_PORT);
+                let host_addr = format!("{}:{port}", src.ip());
+                if let Ok(mut slot) = DISCOVERED_LAN_HOST
+                    .get_or_init(|| std::sync::Mutex::new(None))
+                    .lock()
+                {
+                    *slot = Some(host_addr);
+                }
+            }
+        }
+    });
+}
+
+fn broadcast_lan_host_beacon(port: u16, host_name: &str) {
+    if let Ok(sock) = std::net::UdpSocket::bind("0.0.0.0:0") {
+        let _ = sock.set_broadcast(true);
+        let payload = format!("LOGMMO_HOST:{port}:{host_name}");
+        let _ = sock.send_to(payload.as_bytes(), ("255.255.255.255", COOP_DISCOVERY_PORT));
+    }
+}
+
 /// Fixed-update Bevy system that pumps the LAN co-op session, handles F6 Z-fighter cycling,
 /// synchronizes shared story flags, and publishes local presence.
 pub fn tick_net_coop(
@@ -909,8 +1018,50 @@ pub fn tick_net_coop(
     mut coop: ResMut<NetCoop>,
     mut field: ResMut<FieldScene>,
 ) {
+    for cmd in drain_coop_commands() {
+        match cmd {
+            CoopUiCommand::Host { name } => {
+                let bind = format!("0.0.0.0:{DEFAULT_COOP_PORT}");
+                match NetCoop::host(&bind, name, true) {
+                    Ok(hosted) => {
+                        *coop = hosted;
+                        set_coop_status_text(format!("HOST :{DEFAULT_COOP_PORT}"));
+                    }
+                    Err(err) => {
+                        set_coop_status_text(format!("ERR: {err}"));
+                    }
+                }
+            }
+            CoopUiCommand::Join { addr, name } => match NetCoop::join(&addr, name, None) {
+                Ok(joined) => {
+                    *coop = joined;
+                    set_coop_status_text("CONNECTED".to_string());
+                }
+                Err(_) => {
+                    set_coop_status_text("NO HOST FOUND".to_string());
+                }
+            },
+            CoopUiCommand::Disconnect => {
+                *coop = NetCoop::offline();
+                set_coop_status_text("OFFLINE");
+            }
+        }
+    }
     if !coop.is_active() {
         return;
+    }
+    if let CoopMode::Host(ref host) = coop.mode {
+        if host.last_broadcast.elapsed() >= Duration::from_millis(900) {
+            broadcast_lan_host_beacon(host.local_addr.port(), "Host");
+        }
+        let count = host.clients.len() + 1;
+        set_coop_status_text(format!("HOST :{} ({count}P)", host.local_addr.port()));
+    } else if let CoopMode::Client(ref client) = coop.mode {
+        let count = client
+            .snapshot
+            .as_ref()
+            .map_or(1, |s| s.peers.len().max(1));
+        set_coop_status_text(format!("CO-OP ({count}P)"));
     }
     coop.poll();
     if keys.is_some_and(|k| k.just_pressed(KeyCode::F6)) {

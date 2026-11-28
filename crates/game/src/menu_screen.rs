@@ -266,8 +266,26 @@ pub fn tick_menus(
             }
             flow.enter(target);
         }
-        // Multiplayer needs the link cable and is not part of the port.
-        MenuOutcome::Multiplayer => {}
+        // Multiplayer: start or join a live LAN/Tailnet Co-Op session (`net_coop`) and enter Save Select!
+        // If a LAN host is already broadcasting on UDP 19478 (or `LOGMMO_COOP_HOST` is set), join it;
+        // otherwise host a new Co-Op world on port 7777 so friends on LAN/Android can join with 1 tap.
+        MenuOutcome::Multiplayer => {
+            if let Some(addr) = std::env::var("LOGMMO_COOP_HOST")
+                .ok()
+                .filter(|s| !s.trim().is_empty())
+                .or_else(crate::net_coop::discovered_lan_host)
+            {
+                crate::net_coop::enqueue_coop_command(crate::net_coop::CoopUiCommand::Join {
+                    addr,
+                    name: "Z-Fighter".to_string(),
+                });
+            } else {
+                crate::net_coop::enqueue_coop_command(crate::net_coop::CoopUiCommand::Host {
+                    name: "Host".to_string(),
+                });
+            }
+            flow.start_save_select_delay();
+        }
         MenuOutcome::SaveGameSelect => flow.start_save_select_delay(),
         // Only the pause Options page makes these (`pause_screen`).
         MenuOutcome::Credits | MenuOutcome::Sleep | MenuOutcome::Leave => {}
