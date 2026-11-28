@@ -3,7 +3,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-OBB_NAME="main.100.com.buusfury.remaster.obb"
+OBB_NAME="main.10006.com.logmmo.client.obb"
 OBB_PATH="$ROOT/dist/$OBB_NAME"
 APK_PATH="$ROOT/android/app/build/outputs/apk/debug/app-debug.apk"
 NDK_DIR="${ANDROID_NDK_HOME:-$HOME/Library/Android/sdk/ndk/27.2.12479018}"
@@ -29,18 +29,18 @@ echo "[4/4] Checking ADB devices..."
 if adb get-state >/dev/null 2>&1; then
     echo "Installing APK..."
     adb install -r "$APK_PATH"
-    echo "Pushing OBB to /sdcard/Android/obb/com.buusfury.remaster/$OBB_NAME..."
-    adb shell mkdir -p /sdcard/Android/obb/com.buusfury.remaster
-    adb push "$OBB_PATH" "/sdcard/Android/obb/com.buusfury.remaster/$OBB_NAME"
+    echo "Pushing OBB to /sdcard/Android/obb/com.logmmo.client/$OBB_NAME..."
+    adb shell mkdir -p /sdcard/Android/obb/com.logmmo.client
+    adb push "$OBB_PATH" "/sdcard/Android/obb/com.logmmo.client/$OBB_NAME"
     SAVE_MAC="$HOME/Library/Application Support/buus-fury/save.eep"
     if [ -f "$SAVE_MAC" ]; then
         echo "Syncing MacBook save.eep into device app storage..."
         adb push "$SAVE_MAC" /data/local/tmp/buus_save.eep >/dev/null
-        adb shell run-as com.buusfury.remaster cp /data/local/tmp/buus_save.eep files/save.eep || true
+        adb shell run-as com.logmmo.client cp /data/local/tmp/buus_save.eep files/save.eep || true
         adb shell rm -f /data/local/tmp/buus_save.eep || true
     fi
-    echo "Launching Buu's Fury HD on device..."
-    adb shell am start -n com.buusfury.remaster/.MainActivity
+    echo "Launching LogMMO on device..."
+    adb shell am start -n com.logmmo.client/com.buusfury.remaster.MainActivity
 else
     echo "No ADB device attached. Build artifacts ready:"
     echo "  APK: $APK_PATH"

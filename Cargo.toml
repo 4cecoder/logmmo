@@ -6,7 +6,7 @@ default-members = ["crates/formats", "crates/discord", "crates/tools", "crates/w
 resolver = "3"
 
 [workspace.package]
-version = "0.1.0-alpha.5"
+version = "0.1.0-alpha.6"
 edition = "2024"
 
 [workspace.dependencies]
