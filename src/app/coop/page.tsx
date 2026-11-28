@@ -29,15 +29,12 @@ import {
   fetchPublicCoopRooms,
   getActiveStdbUrl,
   pingStdbServer,
-  setActiveStdbUrl,
   type PublicCoopRoom,
 } from "@/lib/spacetimedb";
 
 export default function CoopServerBrowserPage() {
   const [auth, setAuth] = useState<DiscordAuthHandoff | null>(null);
   const [stdbUrl, setStdbUrl] = useState<string>(DEFAULT_STDB_HTTP_URL);
-  const [customUrlInput, setCustomUrlInput] = useState<string>("");
-  const [hasCustomOverride, setHasCustomOverride] = useState<boolean>(false);
   const [serverOnline, setServerOnline] = useState<boolean | null>(null);
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const [rooms, setRooms] = useState<PublicCoopRoom[]>([]);
@@ -78,9 +75,6 @@ export default function CoopServerBrowserPage() {
 
     const saved = getActiveStdbUrl();
     setStdbUrl(saved);
-    const customOverride = window.localStorage.getItem("logmmo_stdb_url")?.trim() || "";
-    setCustomUrlInput(customOverride);
-    setHasCustomOverride(Boolean(customOverride));
     void refreshServers(saved);
 
     // Support ?code=XXXXXX direct invite links
@@ -105,10 +99,7 @@ export default function CoopServerBrowserPage() {
       setJoinQrUrl(null);
       return;
     }
-    const deepLink = buildNativeCoopDeepLink(
-      activeJoinCode,
-      hasCustomOverride ? stdbUrl : undefined
-    );
+    const deepLink = buildNativeCoopDeepLink(activeJoinCode);
     let cancelled = false;
     QRCode.toDataURL(deepLink, {
       width: 200,
@@ -135,15 +126,6 @@ export default function CoopServerBrowserPage() {
     const cleaned = privateCode.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
     if (cleaned.length !== 6) return;
     setActiveJoinCode(cleaned);
-  };
-
-  const handleApplyServerUrl = (e: React.FormEvent) => {
-    e.preventDefault();
-    setActiveStdbUrl(customUrlInput);
-    const next = getActiveStdbUrl();
-    setStdbUrl(next);
-    setHasCustomOverride(Boolean(customUrlInput.trim()));
-    void refreshServers(next);
   };
 
   return (
@@ -340,10 +322,7 @@ export default function CoopServerBrowserPage() {
                 />
               )}
               <a
-                href={buildNativeCoopDeepLink(
-                  activeJoinCode,
-                  hasCustomOverride ? stdbUrl : undefined
-                )}
+                href={buildNativeCoopDeepLink(activeJoinCode)}
                 className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-black text-slate-950 transition hover:bg-amber-300"
               >
                 <Smartphone className="h-4 w-4" />
@@ -351,29 +330,6 @@ export default function CoopServerBrowserPage() {
               </a>
             </div>
           )}
-
-          <div className="border-t border-slate-800 pt-4">
-            <form onSubmit={handleApplyServerUrl} className="space-y-2">
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Custom Self-Host Override (Optional)
-              </label>
-              <div className="flex gap-2">
-                <input
-                  type="url"
-                  value={customUrlInput}
-                  onChange={(e) => setCustomUrlInput(e.target.value)}
-                  placeholder="Default: Official LogMMO Gateway"
-                  className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 font-mono text-[11px] text-slate-200 placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-700"
-                >
-                  Save
-                </button>
-              </div>
-            </form>
-          </div>
         </section>
       </div>
     </main>
