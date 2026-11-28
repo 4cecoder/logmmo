@@ -676,4 +676,43 @@ mod tests {
         assert!(wav.starts_with(b"RIFF"), "Mastered audio must be a valid WAV");
         assert!(engine.take_music_wav().is_none(), "Unchanged song must return None");
     }
+
+    #[test]
+    fn pure_rust_carved_rom_boots_android_engine_end_to_end() {
+        let rom_path = PathBuf::from("/Users/fource/bytecats/_zig-rust/gb/dbz.gba");
+        if !rom_path.is_file() {
+            return; // CI has no ROM (strict BYOR)
+        }
+        let rom_bytes = std::fs::read(&rom_path).expect("read local US ROM");
+        let carved = buus_formats::carver::carve_rom_bundle(&rom_bytes)
+            .expect("carve full pure-Rust asset bundle from raw .gba");
+        assert!(
+            carved.len() > 10_000,
+            "expected full asset bundle (>10k files), got {}",
+            carved.len()
+        );
+
+        let out_dir = std::env::temp_dir().join("logmmo_e2e_pure_carved_assets");
+        let _ = std::fs::remove_dir_all(&out_dir);
+        for vf in &carved {
+            let full = out_dir.join(&vf.rel_path);
+            if let Some(parent) = full.parent() {
+                std::fs::create_dir_all(parent).expect("create asset dir");
+            }
+            std::fs::write(&full, &vf.bytes).expect("write carved asset");
+        }
+
+        let mut engine = AndroidEngine::new(
+            out_dir.clone(),
+            std::env::temp_dir().join("logmmo_e2e_pure_carved_save.eep"),
+        )
+        .expect("AndroidEngine MUST boot 100% from pure-Rust carved .gba assets");
+        let mut buf = vec![0u8; 426 * 240 * 4];
+        let (w, h) = engine.step_into(0, &mut buf);
+        assert_eq!((w, h), (426, 240), "Title screen must render 16:9 widescreen");
+        assert!(buf.iter().any(|&b| b != 0), "Frame buffer must contain rendered pixels");
+        let wav = engine.take_music_wav().expect("Title song WAV must render from carved audio");
+        assert!(wav.starts_with(b"RIFF"), "Mastered audio must be a valid WAV");
+        let _ = std::fs::remove_dir_all(&out_dir);
+    }
 }

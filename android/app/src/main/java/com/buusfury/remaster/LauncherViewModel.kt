@@ -48,7 +48,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val OBB_FILENAME: String
             get() = "main.${BuildConfig.VERSION_CODE}.${BuildConfig.APPLICATION_ID}.obb"
         private const val LEGACY_OBB_FILENAME = "main.100.com.buusfury.remaster.obb"
-        private const val ASSET_STAMP = "v100-remaster-1"
+        private const val ASSET_STAMP = "v100-remaster-2"
+        private val REQUIRED_CORE_ASSETS = listOf(
+            "title_intro.indexed",
+            "fonts/fonts.json",
+            "text/strings.json",
+            "text/sequences.json",
+            "content/rom-content.json",
+            "sprites/sprites.json",
+            "scripts/scripts.json",
+            "audio/audio.json",
+            "hud/hud.json",
+            "ui/pause/icons/tab_left.png",
+        )
     }
 
     init {
@@ -192,7 +204,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun refresh() {
         viewModelScope.launch(Dispatchers.IO) {
             val stamp = File(assetsDir(), ".extracted_stamp")
-            val ready = stamp.isFile && stamp.readText().trim() == ASSET_STAMP
+            val ready = stamp.isFile &&
+                stamp.readText().trim() == ASSET_STAMP &&
+                REQUIRED_CORE_ASSETS.all { rel -> File(assetsDir(), rel).isFile }
             val obb = findObbFile()
             val save = saveFile()
             val hasSave = save.isFile && save.length() >= 8192

@@ -388,7 +388,7 @@ pub fn carve_rom_bundle_with_progress(
     let sha1 = sha1_hex(rom_bytes);
     let mut files = Vec::new();
 
-    on_progress(0.10, "Carving title screen & palettes...");
+    on_progress(0.08, "Carving title screen & palettes...");
     if let Some((pixels, palette)) = decode_intro_assets(rom_bytes) {
         files.push(VirtualFile {
             rel_path: "title_intro.indexed".to_string(),
@@ -400,10 +400,13 @@ pub fn carve_rom_bundle_with_progress(
         });
     }
 
-    on_progress(0.16, "Carving proportional GBA fonts & 1,534 dialogue strings...");
+    on_progress(0.12, "Carving proportional GBA fonts & 1,534 dialogue strings...");
     carve_fonts(rom_bytes, &mut files);
     carve_strings(rom_bytes, &mut files);
     carve_dialogue_pools(rom_bytes, &mut files);
+
+    on_progress(0.18, "Carving 4,596 story sequences & 24 Ki techniques...");
+    crate::carver_sequences::carve_sequences_and_techniques(rom_bytes, &mut files);
 
     if let Some(obj_pal) = rom_slice(rom_bytes, OBJ_PALETTE, 512)
         && obj_pal.iter().any(|&b| b != 0)
@@ -420,21 +423,36 @@ pub fn carve_rom_bundle_with_progress(
             rel_path: "content/assets/obj_palette.bin".to_string(),
             bytes: obj_pal.to_vec(),
         });
-        on_progress(0.24, "Carving technique icons & Saiyan transformation auras...");
+        on_progress(0.22, "Carving technique icons & Saiyan transformation auras...");
         carve_technique_icons(rom_bytes, obj_pal, &mut files);
         carve_transform_aura(rom_bytes, obj_pal, &mut files);
 
-        on_progress(0.32, "Carving character sprites (297 profiles)...");
-        carve_sprites(rom_bytes, obj_pal, &mut files, on_progress);
+        on_progress(0.26, "Carving character sprites (297 profiles)...");
+        carve_sprites(rom_bytes, obj_pal, &mut files, &mut |frac, msg| {
+            // Map carve_sprites internal 0.32..0.70 into 0.26..0.52
+            let norm = ((frac - 0.32) / 0.38).clamp(0.0, 1.0);
+            on_progress(0.26 + norm * 0.26, msg);
+        });
     }
 
-    on_progress(0.72, "Carving 522 story script packages...");
+    on_progress(0.54, "Carving 522 story script packages...");
     carve_scripts(rom_bytes, &mut files);
 
-    on_progress(0.82, "Carving 2.5D Earth World Map terrain...");
-    carve_world_map_ground(rom_bytes, &mut files);
+    on_progress(0.58, "Carving 458 maps, 5,178 resources & gameplay tables...");
+    crate::carver_content::carve_content(rom_bytes, &mut files, &mut |frac, msg| {
+        on_progress(0.58 + frac.clamp(0.0, 1.0) * 0.18, msg);
+    });
 
-    on_progress(0.88, "Writing verified BYOR manifest...");
+    on_progress(0.76, "Carving Ki VFX sprites & 2.5D Earth World Map terrain...");
+    crate::carver_vfx::carve_vfx(rom_bytes, &mut files);
+
+    on_progress(0.79, "Carving HUD, Pause UI & 157 character portraits...");
+    crate::carver_ui::carve_ui_and_portraits(rom_bytes, &mut files);
+
+    on_progress(0.84, "Carving 53 songs, 79 instruments & 64 SFX...");
+    crate::carver_audio::carve_audio(rom_bytes, &mut files);
+
+    on_progress(0.89, "Writing verified BYOR manifest...");
     let carved_paths: Vec<String> = files.iter().map(|f| f.rel_path.clone()).collect();
     let manifest = json!({
         "format": "logmmo-byor-1",
@@ -835,54 +853,6 @@ fn carve_scripts(rom_bytes: &[u8], out: &mut Vec<VirtualFile>) {
             bytes,
         });
     }
-}
-
-fn carve_world_map_ground(rom_bytes: &[u8], out: &mut Vec<VirtualFile>) {
-    // World Map (0, 50, 1) comp 2 (`nine_slot_grid`, ROM `0x082AC500`):
-    // 14 x 10 chunks of 32 x 32 8-bit affine tile indices = 448 x 320 (143,360 bytes).
-    const GRID_HEADER_ADDR: u32 = 0x082A_C500;
-    const CHUNK_SIDE: usize = 32;
-    let Some(hdr_off) = rom_offset(rom_bytes, GRID_HEADER_ADDR) else {
-        return;
-    };
-    if hdr_off + 8 > rom_bytes.len() {
-        return;
-    }
-    let cols = usize::from(rom_bytes[hdr_off + 4]);
-    let rows = usize::from(rom_bytes[hdr_off + 5]);
-    if cols != 14 || rows != 10 {
-        return;
-    }
-    let full_w = cols * CHUNK_SIDE;
-    let full_h = rows * CHUNK_SIDE;
-    let mut grid = vec![0u8; full_w * full_h];
-    for cy in 0..rows {
-        for cx in 0..cols {
-            let idx = cy * cols + cx;
-            let Some(ptr) = read_le_u32(rom_bytes, hdr_off + 8 + idx * 4) else {
-                continue;
-            };
-            if ptr == 0 {
-                continue;
-            }
-            let Some(off) = rom_offset(rom_bytes, ptr) else {
-                continue;
-            };
-            if let Ok(decoded) = decode_resource(&rom_bytes[off..])
-                && decoded.len() >= CHUNK_SIDE * CHUNK_SIDE
-            {
-                for ty in 0..CHUNK_SIDE {
-                    let src = ty * CHUNK_SIDE;
-                    let dst = (cy * CHUNK_SIDE + ty) * full_w + cx * CHUNK_SIDE;
-                    grid[dst..dst + CHUNK_SIDE].copy_from_slice(&decoded[src..src + CHUNK_SIDE]);
-                }
-            }
-        }
-    }
-    out.push(VirtualFile {
-        rel_path: "content/world_map_ground.bin".to_string(),
-        bytes: grid,
-    });
 }
 
 fn read_le_u16(bytes: &[u8], offset: usize) -> Option<u16> {
