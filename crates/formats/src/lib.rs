@@ -13,6 +13,7 @@ pub mod bytecode;
 pub mod carver;
 pub mod carver_audio;
 pub mod carver_content;
+pub mod carver_pickups;
 pub mod carver_sequences;
 pub mod carver_ui;
 pub mod carver_vfx;

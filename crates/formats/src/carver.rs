@@ -423,9 +423,10 @@ pub fn carve_rom_bundle_with_progress(
             rel_path: "content/assets/obj_palette.bin".to_string(),
             bytes: obj_pal.to_vec(),
         });
-        on_progress(0.22, "Carving technique icons & Saiyan transformation auras...");
+        on_progress(0.22, "Carving technique icons, items, pickups, door digits & auras...");
         carve_technique_icons(rom_bytes, obj_pal, &mut files);
         carve_transform_aura(rom_bytes, obj_pal, &mut files);
+        crate::carver_pickups::carve_pickups_and_doors(rom_bytes, &mut files);
 
         on_progress(0.26, "Carving character sprites (297 profiles)...");
         carve_sprites(rom_bytes, obj_pal, &mut files, &mut |frac, msg| {

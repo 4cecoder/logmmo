@@ -48,7 +48,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val OBB_FILENAME: String
             get() = "main.${BuildConfig.VERSION_CODE}.${BuildConfig.APPLICATION_ID}.obb"
         private const val LEGACY_OBB_FILENAME = "main.100.com.buusfury.remaster.obb"
-        private const val ASSET_STAMP = "v100-remaster-2"
+        private const val ASSET_STAMP = "v100-remaster-3"
         private val REQUIRED_CORE_ASSETS = listOf(
             "title_intro.indexed",
             "fonts/fonts.json",
@@ -56,6 +56,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             "text/sequences.json",
             "content/rom-content.json",
             "sprites/sprites.json",
+            "sprites/pickups/carved_pack.bin",
             "scripts/scripts.json",
             "audio/audio.json",
             "hud/hud.json",
