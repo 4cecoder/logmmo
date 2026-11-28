@@ -409,7 +409,8 @@ pub fn render_pause(
         px[2] = (u16::from(px[2]) * 4 / 10) as u8;
         px[3] = 255;
     }
-    let portrait = cutscene.as_deref().and_then(|c| c.portrait(57));
+    let portrait_id = field.as_deref().map_or(57, FieldScene::leader_portrait_id);
+    let portrait = cutscene.as_deref().and_then(|c| c.portrait(portrait_id));
     compose_widescreen(&mut bg, vw, vh, menu, field.as_deref(), portrait, &text, &art);
     if let Some(mut target) = images.get_mut(&image.0) {
         crate::display::write_game_image(&mut target, viewport.width, viewport.height, bg);
@@ -1076,13 +1077,16 @@ fn draw_left_fighter_card(
     let zenie = menu.zenie();
 
     // Name + Level centered below portrait.
+    let fighter_name = field
+        .map(|f| f.leader_character_name().to_ascii_uppercase())
+        .unwrap_or_else(|| "GOKU".to_string());
     let center_x = LEFT_CARD_X + LEFT_CARD_W / 2;
     draw_at_top(
         frame,
         vw,
         vh,
         &text.small,
-        &format!("GOKU  LVL {level}"),
+        &format!("{fighter_name}  LVL {level}"),
         center_x,
         106,
         ALIGN_CENTRE,

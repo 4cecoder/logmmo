@@ -2831,24 +2831,31 @@ impl FieldScene {
         self.combat.level_from_xp(self.stats.exp)
     }
 
-    /// Human-readable display name of the active field leader (for HUD / Discord Rich Presence).
+    /// Human-readable display name of the active field leader (for HUD / Pause / Discord Rich Presence).
     pub fn leader_character_name(&self) -> &'static str {
+        match self.state.leader_character() {
+            Some(2) => return "Goku",
+            Some(9..=18) => return "Gohan",
+            Some(19..=20) => return "Vegeta",
+            Some(21..=25) => return "Goten",
+            Some(26..=30) => return "Trunks",
+            Some(31..=38) => return "Gotenks",
+            Some(39..=40) => return "Vegito",
+            Some(41) => return "Hercule",
+            _ => {}
+        }
         if let Some(ch) = buus_formats::coop::PlayableCharacter::from_index(usize::from(
             self.state.leader(),
         )) {
             return ch.display_name();
         }
-        match self.state.leader_character() {
-            Some(2) => "Goku",
-            Some(10) => "Gohan",
-            Some(19) => "Vegeta",
-            Some(21) => "Goten",
-            Some(26) => "Trunks",
-            Some(31) => "Gotenks",
-            Some(39) => "Vegito",
-            Some(41) => "Hercule",
-            _ => "Z-Fighter",
-        }
+        "Z-Fighter"
+    }
+
+    /// Authentic GBA dialogue/status portrait index for the active field leader.
+    pub fn leader_portrait_id(&self) -> u8 {
+        let leader_char = usize::from(self.state.leader_character().unwrap_or(2));
+        u8::try_from(CHAR_PORTRAIT_IDS.get(leader_char).copied().unwrap_or(57)).unwrap_or(57)
     }
 
     /// Returns true while the active player is transformed into Super Saiyan (SSJ or SSJ3).
@@ -4113,6 +4120,8 @@ impl FieldScene {
             if let Some(record) = state.leader_record() {
                 self.stats = buus_formats::items::effective_stats(record, &self.items);
             }
+            // Clear any active transformation (e.g. Goku SSJ) when story switches leaders (Goku -> Gohan).
+            self.transformation = TransformationState::default();
         }
         // Trigger overhead item-raise celebration (`BUG-0002` + Z-Artifacts) when a chest/script grants a new supply, Dragon Ball, Exhibit/Artifact, or gear item.
         if self.supply_pickup.is_none() {

@@ -1,5 +1,5 @@
 {
-  "next_id": 19,
+  "next_id": 20,
   "bugs": [
     {
       "id": "BUG-0001",
@@ -704,7 +704,7 @@
     },
     {
       "id": "BUG-0018",
-      "status": "open",
+      "status": "fixed",
       "category": "BUG",
       "note": "goku is shown although now it switched to gohon straight after the picon fight",
       "screenshot": "shots/BUG-0018.png",
@@ -750,7 +750,53 @@
           true
         ]
       },
-      "created_at": 1795839221
+      "created_at": 1795839221,
+      "fixed_at": 1795839522,
+      "resolution": "Wired Pause Status tab portrait and fighter name dynamically from active leader (leader_portrait_id + leader_character_name) and cleared active transformation on leader switch (Goku -> Gohan)"
+    },
+    {
+      "id": "BUG-0019",
+      "status": "open",
+      "category": "BUG",
+      "note": "when i walk through any entry transition from one place to another character gets nudged and slid into the next portion of the map relative to where hes going",
+      "screenshot": "shots/BUG-0019.png",
+      "save_snapshot": "saves/BUG-0019.eep",
+      "telemetry": {
+        "screen": "Field",
+        "map": [
+          2,
+          8,
+          1
+        ],
+        "player_pixels": [
+          264,
+          220
+        ],
+        "hp": [
+          85,
+          85
+        ],
+        "ki": [
+          85,
+          85
+        ],
+        "active_technique": 7,
+        "zenie": 350,
+        "player_pose": [
+          0,
+          0
+        ],
+        "object_count": 0,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": [
+          true,
+          false,
+          false,
+          false
+        ]
+      },
+      "created_at": 1795839417
     }
   ]
 }
