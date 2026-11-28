@@ -1,5 +1,5 @@
 {
-  "next_id": 16,
+  "next_id": 19,
   "bugs": [
     {
       "id": "BUG-0001",
@@ -613,6 +613,144 @@
       "created_at": 1795838157,
       "fixed_at": 1795838514,
       "resolution": "Prevented clear_duplicate_cutscene_actors from deleting active scripted bosses with a slot (Olibu on 1,15,1) and ensured spawn_area_entry removes non-enemy NPC copies when spawning a boss"
+    },
+    {
+      "id": "BUG-0016",
+      "status": "fixed",
+      "category": "BUG",
+      "note": "sprites hang around durring picon final cut scene",
+      "screenshot": "shots/BUG-0016.png",
+      "save_snapshot": "saves/BUG-0016.eep",
+      "telemetry": {
+        "screen": "Cutscene",
+        "map": [
+          0,
+          22,
+          1
+        ],
+        "player_pixels": [
+          312,
+          64
+        ],
+        "hp": [
+          197,
+          197
+        ],
+        "ki": [
+          119,
+          119
+        ],
+        "active_technique": 14,
+        "zenie": 350,
+        "player_pose": [
+          4,
+          0
+        ],
+        "object_count": 4,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": [
+          false,
+          false
+        ]
+      },
+      "created_at": 1795839121,
+      "fixed_at": 1795839349,
+      "resolution": "Clipped widescreen compose_viewport margins outside map bounds so off-map GBA staging sprites (e.g. player parked at x=312 and asteroids on narrow 240px map 0,22,1) never bleed into black pillarboxes"
+    },
+    {
+      "id": "BUG-0017",
+      "status": "fixed",
+      "category": "BUG",
+      "note": "more sprites hangin around dont know where we are supposed ot be in the flow of the game state",
+      "screenshot": "shots/BUG-0017.png",
+      "save_snapshot": "saves/BUG-0017.eep",
+      "telemetry": {
+        "screen": "Cutscene",
+        "map": [
+          0,
+          22,
+          1
+        ],
+        "player_pixels": [
+          312,
+          64
+        ],
+        "hp": [
+          197,
+          197
+        ],
+        "ki": [
+          119,
+          119
+        ],
+        "active_technique": 14,
+        "zenie": 350,
+        "player_pose": [
+          4,
+          0
+        ],
+        "object_count": 4,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": [
+          true,
+          true
+        ]
+      },
+      "created_at": 1795839148,
+      "fixed_at": 1795839349,
+      "resolution": "Clipped widescreen compose_viewport pillarbox/letterbox margins outside map bounds so off-screen cutscene staging actors stay hidden matching GBA hardware"
+    },
+    {
+      "id": "BUG-0018",
+      "status": "open",
+      "category": "BUG",
+      "note": "goku is shown although now it switched to gohon straight after the picon fight",
+      "screenshot": "shots/BUG-0018.png",
+      "save_snapshot": "saves/BUG-0018.eep",
+      "telemetry": {
+        "screen": "Pause",
+        "map": [
+          2,
+          1,
+          1
+        ],
+        "player_pixels": [
+          152,
+          109
+        ],
+        "hp": [
+          85,
+          85
+        ],
+        "ki": [
+          85,
+          85
+        ],
+        "active_technique": 7,
+        "zenie": 350,
+        "player_pose": [
+          0,
+          0
+        ],
+        "object_count": 2,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ]
+      },
+      "created_at": 1795839221
     }
   ]
 }

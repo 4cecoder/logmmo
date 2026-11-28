@@ -3,11 +3,13 @@
 Generated automatically by the in-game `F2` Bug Reporter and `scripts/bugs.py`.
 Agents: run `uv run python scripts/bugs.py fix <BUG-ID> "<resolution>"` to clear an item live in-game.
 
-## Open Bugs (0)
+## Open Bugs (1)
 
-_No open bugs._
+- [ ] **BUG-0018** `[BUG]` Map `(2,1,1)` @ `(152,109)` Tech `7` HP `85/85`
+  - Note: goku is shown although now it switched to gohon straight after the picon fight
+  - Screenshot: [shots/BUG-0018.png](file:///Users/fource/Games/logmmo/qa_bugs/shots/BUG-0018.png)
 
-## Fixed / Cleared (15)
+## Fixed / Cleared (17)
 
 - [x] **BUG-0001** `[BUG]` can't get to the inventory menu on pc -> _Extracted header+0x04 256-byte palette_remap tables across all 65 palette-shifted profiles in sprite_extract.rs and extract-sprites.rs (a43112c), preserving King Yemma 96x64 multi-OAM sprites_
 - [x] **BUG-0002** `[BUG]` when i open a chest character doesn't raise the item above head like it does in rom -> _Triggered SupplyPickupEffect overhead item-raise celebration (slot 12 + floating glowing item + sparkles) on chest pickups_
@@ -24,3 +26,5 @@ _No open bugs._
 - [x] **BUG-0013** `[BUG]` old fighter still there in tourtament -> _Implemented accessor 77 (Command::Despawn) so defeated Other World Tournament fighters despawn cleanly between rounds in PKG 101 (verified by scene_invariants)_
 - [x] **BUG-0014** `[BUG]` pikkon fight cant turn supersayian after its unlocked also the old fighters still hanging around on the screen -> _Wired ROM-verified Super Saiyan (techniques 20/21, 1.5x combat boost + golden aura + Ki drain) and accessor 77 despawn so old fighters clear and Goku transforms cleanly in Pikkon fight_
 - [x] **BUG-0015** `[BUG]` boss fight never starts he just stands there in default position and i cant punch him does nothing -> _Prevented clear_duplicate_cutscene_actors from deleting active scripted bosses with a slot (Olibu on 1,15,1) and ensured spawn_area_entry removes non-enemy NPC copies when spawning a boss_
+- [x] **BUG-0016** `[BUG]` sprites hang around durring picon final cut scene -> _Clipped widescreen compose_viewport margins outside map bounds so off-map GBA staging sprites (e.g. player parked at x=312 and asteroids on narrow 240px map 0,22,1) never bleed into black pillarboxes_
+- [x] **BUG-0017** `[BUG]` more sprites hangin around dont know where we are supposed ot be in the flow of the game state -> _Clipped widescreen compose_viewport pillarbox/letterbox margins outside map bounds so off-screen cutscene staging actors stay hidden matching GBA hardware_

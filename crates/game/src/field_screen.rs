@@ -3349,6 +3349,54 @@ impl FieldScene {
                 player_y - camera.1,
             );
         }
+        // Clip off-map staging sprites/VFX (e.g. narrow 240px cutaway maps like (0,22,1) where
+        // GBA scripts park the player or asteroids outside map bounds) so they never bleed into
+        // the widescreen black pillarbox/letterbox margins (fixes BUG-0016 & BUG-0017).
+        if let Some(map) = self
+            .bundle
+            .map(self.key.group, self.key.area_id, self.key.selector)
+        {
+            let map_w = i32::from(map.descriptor.dimensions_raw[0])
+                + i32::try_from(FRAME_WIDTH).unwrap_or(240);
+            let map_h = i32::from(map.descriptor.dimensions_raw[1])
+                + i32::try_from(FRAME_HEIGHT).unwrap_or(160);
+            let vw_i = i32::try_from(vw).unwrap_or(426);
+            let vh_i = i32::try_from(vh).unwrap_or(240);
+            let map_left = (-camera.0).clamp(0, vw_i);
+            let map_right = (map_w - camera.0).clamp(0, vw_i);
+            let map_top = (-camera.1).clamp(0, vh_i);
+            let map_bottom = (map_h - camera.1).clamp(0, vh_i);
+            if map_left > 0 {
+                crate::game_text::fill_rect_in(&mut frame, vw, vh, 0, 0, map_left, vh_i, [0, 0, 0, 255]);
+            }
+            if map_right < vw_i {
+                crate::game_text::fill_rect_in(
+                    &mut frame,
+                    vw,
+                    vh,
+                    map_right,
+                    0,
+                    vw_i - map_right,
+                    vh_i,
+                    [0, 0, 0, 255],
+                );
+            }
+            if map_top > 0 {
+                crate::game_text::fill_rect_in(&mut frame, vw, vh, 0, 0, vw_i, map_top, [0, 0, 0, 255]);
+            }
+            if map_bottom < vh_i {
+                crate::game_text::fill_rect_in(
+                    &mut frame,
+                    vw,
+                    vh,
+                    0,
+                    map_bottom,
+                    vw_i,
+                    vh_i - map_bottom,
+                    [0, 0, 0, 255],
+                );
+            }
+        }
         if self.hud_shown {
             // Compact beveled fallback HUD for direct compose_viewport callers;
             // render_field draws the full labeled remaster HUD over this region.
