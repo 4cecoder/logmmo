@@ -618,6 +618,12 @@ impl<'a> SequenceScripts<'a> {
         }
     }
 
+    /// Writes a signed choice word (e.g. `CHOICE_CANCELLED_WORD = -1` when B/Escape cancels a
+    /// choice prompt, matching GBA `FUN_0800AE74`) to IWRAM `0x03002A60` (accessor 24).
+    pub fn set_choice_word(&mut self, value: i32) {
+        self.variables.variables.global_3002a60 = value;
+    }
+
     /// The item index accessor 24 reads, which is the selection of the last choice menu.
     pub fn choice_selection(&self) -> i32 {
         self.variables.variables.global_3002a60

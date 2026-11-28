@@ -7,7 +7,7 @@ Agents: run `uv run python scripts/bugs.py fix <BUG-ID> "<resolution>"` to clear
 
 _No open bugs._
 
-## Fixed / Cleared (30)
+## Fixed / Cleared (32)
 
 - [x] **BUG-0001** `[BUG]` can't get to the inventory menu on pc -> _Extracted header+0x04 256-byte palette_remap tables across all 65 palette-shifted profiles in sprite_extract.rs and extract-sprites.rs (a43112c), preserving King Yemma 96x64 multi-OAM sprites_
 - [x] **BUG-0002** `[BUG]` when i open a chest character doesn't raise the item above head like it does in rom -> _Triggered SupplyPickupEffect overhead item-raise celebration (slot 12 + floating glowing item + sparkles) on chest pickups_
@@ -39,3 +39,5 @@ _No open bugs._
 - [x] **BUG-0028** `[BUG]` i have one that i found but he wont take it when i say yes i have one for the hurcule museam -> _Dismissed per user request (Hercule Museum exhibits)_
 - [x] **BUG-0029** `[BUG]` the hurcule museum guy standing on desk ... ughhh -> _Included GBA priority-2 foreground BG layers ((control & 3) < 3) in render_field_foreground_viewport_masked so reception desks (Hercule Museum 3,20,1 BG1), tree canopies, and archways properly occlude priority-3 field sprites; verified with hercule_museum_foreground_desk_occludes_curator_feet_
 - [x] **BUG-0030** `[BUG]` really stuck here as soon as i try to enter gohans school thing cant move up or down -> _Removed can_place wall clamp from GBA transition fade_walk_tick (keeping walk-cycle animation) so map-edge entry spawns like Orange Star High School (3,10,1) at (194,240) walk smoothly onto walkable floor instead of getting trapped on the edge; verified with an_exit_fades_at_half_a_pixel_a_tick_then_the_entry_waits_and_walks_the_same_way_
+- [x] **BUG-0031** `[BUG]` ui for merchanting system seems to be not reactive ui like tailwindcss -> _Redesigned merchanting UI in cutscene_screen.rs::draw_shop + draw_shop_description as a responsive stacked two-card layout (224px wide, active row highlight bar, gold/cyan header with ESC:BACK hint, clean stat-preview divider, zero border clipping)_
+- [x] **BUG-0032** `[BUG]` can't easily exit the merchanting menu's with escape button on pc -> _Wired ChoiceMenu::step_cancelable + StoryHost::set_choice_word(-1) (GBA FUN_0800AE74) in cutscene_screen.rs so Escape/Backspace/B cleanly exits both merchant item lists and Buy/Sell/Items choice menus on PC_

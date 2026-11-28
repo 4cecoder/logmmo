@@ -522,18 +522,28 @@ pub(crate) fn advance(
         }
         false
     } else if let Some(menu) = flow.choice.as_mut() {
-        // The menu holds the record: the player moves the cursor and selects an item. The
-        // cursor's item is the word accessor 24 reads, so it is written every frame.
-        let step = menu.step(input);
-        host.set_choice_selection(menu.selected());
+        // The menu holds the record: Up/Down move, A selects, and B/Escape cancels (`-1`, GBA
+        // `FUN_0800AE74`) so merchanting/dialogue prompts can always be exited cleanly on PC.
+        let step = menu.step_cancelable(input);
+        match step.reply {
+            buus_formats::choice::ChoiceReply::Stay => {
+                host.set_choice_selection(menu.selected());
+            }
+            buus_formats::choice::ChoiceReply::Selected(index) => {
+                host.set_choice_selection(index);
+                host.answer_choice();
+                flow.choice = None;
+            }
+            buus_formats::choice::ChoiceReply::Cancelled => {
+                host.set_choice_word(buus_formats::choice::CHOICE_CANCELLED_WORD);
+                host.answer_choice();
+                flow.choice = None;
+            }
+        }
         if let Some(sound) = step.sound
             && let Ok(index) = usize::try_from(sound.bank_index())
         {
             effects.push(CutsceneEffect::Sfx(index));
-        }
-        if let ChoiceOutcome::Selected(_) = step.outcome {
-            host.answer_choice();
-            flow.choice = None;
         }
         false
     } else if host.shop().is_some() {
@@ -943,42 +953,67 @@ fn draw_shop(
     shop: &ShopMenu,
     state: &GameState,
 ) {
+    // Responsive stacked two-card merchant layout (BUG-0031):
+    // Upper item-list card: x=8..232 (w=224), y=4..88 (h=84)
+    // Lower description/stats card: x=8..232 (w=224), y=92..156 (h=64)
+    // Zero border overlap or text clipping across all supply & equipment rows.
+    const CARD_X: i32 = 8;
+    const CARD_W: i32 = 224;
+    const LIST_Y: i32 = 4;
+    const LIST_H: i32 = 84;
+    const HEADER_DIVIDER_Y: i32 = 20;
+    const ROW_START_Y: i32 = 24;
+    const ROW_PITCH: i32 = 19;
+    const ROW_HIGHLIGHT_H: i32 = 16;
+    const PRICE_RIGHT_X: i32 = CARD_X + CARD_W - 8;
+    const DIVIDER_COLOR: [u8; 4] = [66, 94, 158, 255];
+    const ROW_ACTIVE_BG: [u8; 4] = [44, 76, 152, 255];
+    const GOLD_ACCENT: [u8; 4] = [255, 224, 112, 255];
+    const CYAN_ACCENT: [u8; 4] = [144, 224, 255, 255];
+
     let zenie = state.zenie();
+    fill_rect(frame, CARD_X, LIST_Y, CARD_W, LIST_H, RGBA_BORDER);
     fill_rect(
         frame,
-        SHOP_BOX_X,
-        SHOP_BOX_TOP,
-        SHOP_BOX_WIDTH,
-        SHOP_BOX_HEIGHT,
-        RGBA_BORDER,
-    );
-    fill_rect(
-        frame,
-        SHOP_BOX_X + 1,
-        SHOP_BOX_TOP + 1,
-        SHOP_BOX_WIDTH - 2,
-        SHOP_BOX_HEIGHT - 2,
+        CARD_X + 1,
+        LIST_Y + 1,
+        CARD_W - 2,
+        LIST_H - 2,
         RGBA_PANEL,
     );
-    let header_y = SHOP_BOX_TOP + LINE_HEIGHT - GLYPH_DROP;
+    fill_rect(
+        frame,
+        CARD_X + 4,
+        HEADER_DIVIDER_Y,
+        CARD_W - 8,
+        1,
+        DIVIDER_COLOR,
+    );
+
+    // Header bar: Zenie on left, quantity + ESC hint right-aligned.
+    let header_y = LIST_Y + 6;
     draw_ascii(
         frame,
-        &text.large,
-        &format!("Zenie {zenie}"),
-        SHOP_HEADER_X,
+        &text.small,
+        &format!("ZENIE {zenie}"),
+        CARD_X + 8,
         header_y,
         ALIGN_LEFT,
-        RGBA_TEXT,
+        GOLD_ACCENT,
     );
+    let right_hdr = format!("x{}  ESC:BACK", shop.quantity());
+    let right_hdr_units: Vec<u16> = right_hdr.encode_utf16().collect();
+    let right_hdr_w = i32::try_from(measure(&text.small, &right_hdr_units)).unwrap_or(0);
     draw_ascii(
         frame,
-        &text.large,
-        &format!("x{}", shop.quantity()),
-        SHOP_PRICE_RIGHT - 40,
+        &text.small,
+        &right_hdr,
+        PRICE_RIGHT_X - right_hdr_w,
         header_y,
         ALIGN_LEFT,
-        RGBA_TEXT,
+        CYAN_ACCENT,
     );
+
     let entries = shop.entries();
     let top = shop.top();
     for row in 0..VISIBLE_ROWS {
@@ -986,17 +1021,29 @@ fn draw_shop(
         let Some(entry) = entries.get(index) else {
             break;
         };
-        let row_top = SHOP_ROWS_TOP + i32::try_from(row).unwrap_or(0) * SHOP_ROW_HEIGHT;
-        let drop_y = row_top + LINE_HEIGHT - GLYPH_DROP;
-        if index == shop.cursor() {
+        let row_y = ROW_START_Y + i32::try_from(row).unwrap_or(0) * ROW_PITCH;
+        let selected = index == shop.cursor();
+        if selected {
+            fill_rect(
+                frame,
+                CARD_X + 4,
+                row_y,
+                CARD_W - 8,
+                ROW_HIGHLIGHT_H,
+                ROW_ACTIVE_BG,
+            );
+        }
+        // Center glyph baseline inside the 16px row band so glyphs never touch row/box edges.
+        let drop_y = row_y + 2;
+        if selected {
             draw_ascii(
                 frame,
                 &text.large,
                 SHOP_CURSOR,
-                SHOP_CURSOR_X,
+                CARD_X + 8,
                 drop_y,
                 ALIGN_LEFT,
-                RGBA_TEXT,
+                GOLD_ACCENT,
             );
         }
         if let Some(units) = entry_name(entry, supplies, items).map(|id| text.string(id)) {
@@ -1004,7 +1051,7 @@ fn draw_shop(
                 frame,
                 &text.large,
                 units,
-                SHOP_NAME_X,
+                CARD_X + 20,
                 drop_y,
                 ALIGN_LEFT,
                 RGBA_TEXT,
@@ -1017,31 +1064,25 @@ fn draw_shop(
             frame,
             &text.large,
             &price_units,
-            SHOP_PRICE_RIGHT - width,
+            PRICE_RIGHT_X - width,
             drop_y,
             ALIGN_LEFT,
-            RGBA_TEXT,
+            if selected { GOLD_ACCENT } else { RGBA_TEXT },
         );
     }
+
     if let Some(entry) = shop.selected() {
-        draw_shop_description(frame, text, supplies, items, entry);
-        if let Some(preview) = buus_formats::shop::preview_equipment_stats(state, items, entry) {
-            let delta_line = format!(
-                "STR{:+}/POW{:+}/END{:+}",
-                i32::from(preview.preview_str) - i32::from(preview.baseline_str),
-                i32::from(preview.preview_pow) - i32::from(preview.baseline_pow),
-                i32::from(preview.preview_end) - i32::from(preview.baseline_end),
-            );
-            draw_ascii(
-                frame,
-                &text.small,
-                &delta_line,
-                SHOP_HEADER_X,
-                SHOP_BOX_TOP + SHOP_BOX_HEIGHT - 10,
-                ALIGN_LEFT,
-                RGBA_TEXT,
-            );
-        }
+        let stat_line = buus_formats::shop::preview_equipment_stats(state, items, entry).map(
+            |preview| {
+                format!(
+                    "STR {:+}   POW {:+}   END {:+}",
+                    i32::from(preview.preview_str) - i32::from(preview.baseline_str),
+                    i32::from(preview.preview_pow) - i32::from(preview.baseline_pow),
+                    i32::from(preview.preview_end) - i32::from(preview.baseline_end),
+                )
+            },
+        );
+        draw_shop_description(frame, text, supplies, items, entry, stat_line.as_deref());
     }
 }
 
@@ -1065,14 +1106,57 @@ fn entry_description(entry: &ShopEntry, supplies: &SupplyTable, items: &ItemTabl
     }
 }
 
-/// Draws the selected entry's description in the text panel, word-wrapped and cut to the panel.
+/// Draws the selected entry's stats + description in a responsive bottom card (`y=92..156`,
+/// `w=224`), word-wrapped cleanly inside interior padding with zero border overflow.
 fn draw_shop_description(
     frame: &mut [u8],
     text: &GameText,
     supplies: &SupplyTable,
     items: &ItemTable,
     entry: &ShopEntry,
+    stat_line: Option<&str>,
 ) {
+    const DESC_X: i32 = 8;
+    const DESC_Y: i32 = 92;
+    const DESC_W: i32 = 224;
+    const DESC_H: i32 = 64;
+    const PAD_X: i32 = 8;
+    const SMALL_LINE_H: i32 = 11;
+    const DIVIDER_COLOR: [u8; 4] = [66, 94, 158, 255];
+    const CYAN_ACCENT: [u8; 4] = [144, 224, 255, 255];
+
+    fill_rect(frame, DESC_X, DESC_Y, DESC_W, DESC_H, RGBA_BORDER);
+    fill_rect(
+        frame,
+        DESC_X + 1,
+        DESC_Y + 1,
+        DESC_W - 2,
+        DESC_H - 2,
+        RGBA_PANEL,
+    );
+
+    let mut body_y = DESC_Y + 7;
+    if let Some(stats) = stat_line {
+        draw_ascii(
+            frame,
+            &text.small,
+            stats,
+            DESC_X + PAD_X,
+            body_y,
+            ALIGN_LEFT,
+            CYAN_ACCENT,
+        );
+        fill_rect(
+            frame,
+            DESC_X + 4,
+            body_y + 11,
+            DESC_W - 8,
+            1,
+            DIVIDER_COLOR,
+        );
+        body_y += 15;
+    }
+
     let Some(id) = entry_description(entry, supplies, items) else {
         return;
     };
@@ -1081,24 +1165,20 @@ fn draw_shop_description(
         .chars()
         .filter(|character| !character.is_control())
         .collect();
-    let (x, width) = (i32::from(BOX_X), i32::from(TEXT_PANEL_WIDTH));
-    let (y, height) = (i32::from(BOX_Y), i32::from(TEXT_PANEL_HEIGHT));
-    fill_rect(frame, x, y, width, height, RGBA_BORDER);
-    fill_rect(frame, x + 1, y + 1, width - 2, height - 2, RGBA_PANEL);
-    let wrap_width = u32::try_from(width - 2 * TEXT_INSET).unwrap_or(0);
-    for (row, line) in wrap(&text.large, &shown, wrap_width)
+    let wrap_width = u32::try_from(DESC_W - 2 * PAD_X).unwrap_or(0);
+    let max_rows = usize::try_from(((DESC_Y + DESC_H - 6) - body_y) / SMALL_LINE_H).unwrap_or(0);
+    for (row, line) in wrap(&text.small, &shown, wrap_width)
         .iter()
-        .take(BOX_ROWS)
+        .take(max_rows)
         .enumerate()
     {
-        let drop_y = y + TEXT_INSET + i32::try_from(row).unwrap_or(0) * LINE_HEIGHT + LINE_HEIGHT
-            - GLYPH_DROP;
+        let y = body_y + i32::try_from(row).unwrap_or(0) * SMALL_LINE_H;
         draw_ascii(
             frame,
-            &text.large,
+            &text.small,
             line,
-            x + TEXT_INSET,
-            drop_y,
+            DESC_X + PAD_X,
+            y,
             ALIGN_LEFT,
             RGBA_TEXT,
         );

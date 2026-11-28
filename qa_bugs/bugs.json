@@ -1,5 +1,5 @@
 {
-  "next_id": 31,
+  "next_id": 33,
   "bugs": [
     {
       "id": "BUG-0001",
@@ -2264,6 +2264,224 @@
       "created_at": 1795870038,
       "fixed_at": 1795870242,
       "resolution": "Removed can_place wall clamp from GBA transition fade_walk_tick (keeping walk-cycle animation) so map-edge entry spawns like Orange Star High School (3,10,1) at (194,240) walk smoothly onto walkable floor instead of getting trapped on the edge; verified with an_exit_fades_at_half_a_pixel_a_tick_then_the_entry_waits_and_walks_the_same_way"
+    },
+    {
+      "id": "BUG-0031",
+      "status": "fixed",
+      "category": "BUG",
+      "note": "ui for merchanting system seems to be not reactive ui like tailwindcss",
+      "screenshot": "shots/BUG-0031.png",
+      "save_snapshot": "saves/BUG-0031.eep",
+      "telemetry": {
+        "screen": "Cutscene",
+        "map": [
+          0,
+          91,
+          1
+        ],
+        "player_pixels": [
+          95,
+          127
+        ],
+        "hp": [
+          85,
+          85
+        ],
+        "ki": [
+          62,
+          85
+        ],
+        "active_technique": 6,
+        "zenie": 500,
+        "player_pose": [
+          1,
+          1
+        ],
+        "object_count": 2,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": [],
+        "details": {
+          "active_cutscene": {
+            "opponent_bar": null,
+            "pending_talk": null,
+            "pending_zone": null,
+            "script_busy": false
+          },
+          "build": {
+            "arch": "aarch64",
+            "os": "macos",
+            "version": "0.1.0-alpha.5"
+          },
+          "camera_and_bounds": {
+            "camera": [
+              0,
+              47
+            ],
+            "map_size": [
+              241,
+              241
+            ]
+          },
+          "leader": {
+            "active_form": null,
+            "character_id": 10,
+            "index": 1,
+            "name": "Gohan",
+            "portrait_id": 39,
+            "sprite_profile": 97,
+            "transform_phase": "Idle"
+          },
+          "player_timers": {
+            "bonk_frames": 0,
+            "defeat_active": false,
+            "entry_fade": false,
+            "invuln_frames": 0,
+            "melee_frames": 0,
+            "supply_pickup_id": null
+          },
+          "visible_objects": [
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                48,
+                112
+              ],
+              "profile": 170,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                192,
+                88
+              ],
+              "profile": 251,
+              "slot": null
+            }
+          ]
+        }
+      },
+      "created_at": 1795891533,
+      "fixed_at": 1795891812,
+      "resolution": "Redesigned merchanting UI in cutscene_screen.rs::draw_shop + draw_shop_description as a responsive stacked two-card layout (224px wide, active row highlight bar, gold/cyan header with ESC:BACK hint, clean stat-preview divider, zero border clipping)"
+    },
+    {
+      "id": "BUG-0032",
+      "status": "fixed",
+      "category": "BUG",
+      "note": "can't easily exit the merchanting menu's with escape button on pc",
+      "screenshot": "shots/BUG-0032.png",
+      "save_snapshot": "saves/BUG-0032.eep",
+      "telemetry": {
+        "screen": "Cutscene",
+        "map": [
+          0,
+          91,
+          1
+        ],
+        "player_pixels": [
+          95,
+          127
+        ],
+        "hp": [
+          85,
+          85
+        ],
+        "ki": [
+          62,
+          85
+        ],
+        "active_technique": 6,
+        "zenie": 150,
+        "player_pose": [
+          12,
+          0
+        ],
+        "object_count": 2,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": [],
+        "details": {
+          "active_cutscene": {
+            "opponent_bar": null,
+            "pending_talk": null,
+            "pending_zone": null,
+            "script_busy": false
+          },
+          "build": {
+            "arch": "aarch64",
+            "os": "macos",
+            "version": "0.1.0-alpha.5"
+          },
+          "camera_and_bounds": {
+            "camera": [
+              0,
+              47
+            ],
+            "map_size": [
+              241,
+              241
+            ]
+          },
+          "leader": {
+            "active_form": null,
+            "character_id": 10,
+            "index": 1,
+            "name": "Gohan",
+            "portrait_id": 39,
+            "sprite_profile": 97,
+            "transform_phase": "Idle"
+          },
+          "player_timers": {
+            "bonk_frames": 0,
+            "defeat_active": false,
+            "entry_fade": false,
+            "invuln_frames": 0,
+            "melee_frames": 0,
+            "supply_pickup_id": 13
+          },
+          "visible_objects": [
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                48,
+                112
+              ],
+              "profile": 170,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                192,
+                88
+              ],
+              "profile": 251,
+              "slot": null
+            }
+          ]
+        }
+      },
+      "created_at": 1795891592,
+      "fixed_at": 1795891812,
+      "resolution": "Wired ChoiceMenu::step_cancelable + StoryHost::set_choice_word(-1) (GBA FUN_0800AE74) in cutscene_screen.rs so Escape/Backspace/B cleanly exits both merchant item lists and Buy/Sell/Items choice menus on PC"
     }
   ]
 }
