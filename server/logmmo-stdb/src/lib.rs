@@ -99,6 +99,25 @@ pub struct CoopMember {
     pub joined_at: Timestamp,
 }
 
+#[table(accessor = player_profile)]
+#[derive(Clone, Debug)]
+pub struct PlayerProfile {
+    #[primary_key]
+    pub discord_id: String,
+    pub display_name: String,
+    pub avatar: String,
+    pub favorite_fighter: String,
+    pub bio: String,
+    pub power_level: u64,
+    pub saves_synced: u32,
+    pub coop_sessions: u32,
+    pub unique_devices: Vec<String>,
+    pub achievements: Vec<String>,
+    #[index(btree)]
+    pub is_public_profile: bool,
+    pub updated_at: Timestamp,
+}
+
 // ============================================================================
 // Public Return / View Types
 // ============================================================================
@@ -110,6 +129,31 @@ pub struct VerifiedProfile {
     pub global_name: String,
     pub avatar: String,
     pub verified_at: Timestamp,
+}
+
+#[derive(SpacetimeType, Clone, Debug, PartialEq, Eq)]
+pub struct LeaderboardEntry {
+    pub display_name: String,
+    pub favorite_fighter: String,
+    pub rank_title: String,
+    pub power_level: u64,
+    pub saves_synced: u32,
+    pub coop_sessions: u32,
+    pub achievement_count: u32,
+}
+
+#[derive(SpacetimeType, Clone, Debug, PartialEq, Eq)]
+pub struct MyGamificationProfile {
+    pub display_name: String,
+    pub avatar: String,
+    pub favorite_fighter: String,
+    pub bio: String,
+    pub rank_title: String,
+    pub power_level: u64,
+    pub saves_synced: u32,
+    pub coop_sessions: u32,
+    pub devices_linked: u32,
+    pub achievements: Vec<String>,
 }
 
 #[derive(SpacetimeType, Clone, Debug, PartialEq, Eq)]
@@ -301,6 +345,30 @@ fn verify_bearer_and_bind(
         } else {
             tx.db.verified_session().insert(row);
         }
+        // Ensure a PlayerProfile exists for gamification & Scouter Power Level
+        if let Some(existing_profile) = tx.db.player_profile().discord_id().find(&discord_id) {
+            tx.db.player_profile().discord_id().update(PlayerProfile {
+                display_name: global_name.clone(),
+                avatar: avatar.clone(),
+                updated_at: now,
+                ..existing_profile
+            });
+        } else {
+            tx.db.player_profile().insert(PlayerProfile {
+                discord_id: discord_id.clone(),
+                display_name: global_name.clone(),
+                avatar: avatar.clone(),
+                favorite_fighter: "Gohan".into(),
+                bio: "Training for the World Tournament.".into(),
+                power_level: 1000,
+                saves_synced: 0,
+                coop_sessions: 0,
+                unique_devices: Vec::new(),
+                achievements: vec!["DISCORD_VERIFIED".into()],
+                is_public_profile: true,
+                updated_at: now,
+            });
+        }
         VerifiedProfile {
             discord_id: discord_id.clone(),
             username: username.clone(),
@@ -353,25 +421,55 @@ pub fn upload_cloud_save(
         }
         let next_revision = existing.revision.saturating_add(1);
         ctx.db.cloud_save().discord_id().update(CloudSave {
-            discord_id: session.discord_id,
+            discord_id: session.discord_id.clone(),
             eeprom_bytes,
             revision: next_revision,
             sha256_hex,
-            device_label,
+            device_label: device_label.clone(),
             client_version,
             updated_at: ctx.timestamp,
         });
     } else {
         ctx.db.cloud_save().insert(CloudSave {
-            discord_id: session.discord_id,
+            discord_id: session.discord_id.clone(),
             eeprom_bytes,
             revision: 1,
             sha256_hex,
-            device_label,
+            device_label: device_label.clone(),
             client_version,
             updated_at: ctx.timestamp,
         });
     }
+    award_save_sync_progress(ctx, &session, &device_label);
+    Ok(())
+}
+
+#[reducer]
+pub fn update_profile_cosmetics(
+    ctx: &ReducerContext,
+    favorite_fighter: String,
+    bio: String,
+    is_public_profile: bool,
+) -> Result<(), String> {
+    let session = require_verified_session(ctx)?;
+    let fighter = match favorite_fighter.trim().to_ascii_lowercase().as_str() {
+        "goku" => "Goku",
+        "gohan" => "Gohan",
+        "vegeta" => "Vegeta",
+        "piccolo" => "Piccolo",
+        "gotenks" => "Gotenks",
+        "trunks" => "Trunks",
+        _ => return Err("Favorite fighter must be Goku, Gohan, Vegeta, Piccolo, Gotenks, or Trunks".into()),
+    };
+    let clean_bio = sanitize_text(&bio, 120, "Training for the World Tournament.");
+    let profile = ensure_player_profile(ctx, &session);
+    ctx.db.player_profile().discord_id().update(PlayerProfile {
+        favorite_fighter: fighter.to_string(),
+        bio: clean_bio,
+        is_public_profile,
+        updated_at: ctx.timestamp,
+        ..profile
+    });
     Ok(())
 }
 
@@ -417,10 +515,11 @@ pub fn host_coop_room(
     ctx.db.coop_member().insert(CoopMember {
         identity: ctx.sender(),
         join_code,
-        discord_id: session.discord_id,
-        username: session.global_name,
+        discord_id: session.discord_id.clone(),
+        username: session.global_name.clone(),
         joined_at: ctx.timestamp,
     });
+    award_coop_progress(ctx, &session, true);
     Ok(())
 }
 
@@ -453,8 +552,8 @@ pub fn join_coop_room_by_code(ctx: &ReducerContext, join_code: String) -> Result
     ctx.db.coop_member().insert(CoopMember {
         identity: ctx.sender(),
         join_code: code.clone(),
-        discord_id: session.discord_id,
-        username: session.global_name,
+        discord_id: session.discord_id.clone(),
+        username: session.global_name.clone(),
         joined_at: ctx.timestamp,
     });
     ctx.db.coop_room().join_code().update(CoopRoom {
@@ -462,6 +561,7 @@ pub fn join_coop_room_by_code(ctx: &ReducerContext, join_code: String) -> Result
         last_heartbeat: ctx.timestamp,
         ..room
     });
+    award_coop_progress(ctx, &session, false);
     Ok(())
 }
 
@@ -566,9 +666,120 @@ pub fn my_active_room(ctx: &ViewContext) -> Option<ActiveCoopRoomDetail> {
     })
 }
 
+/// Returns the caller's own gamification profile, Scouter Power Level, and achievements.
+#[view(accessor = my_gamification, public)]
+pub fn my_gamification(ctx: &ViewContext) -> Option<MyGamificationProfile> {
+    let session = ctx.db.verified_session().identity().find(ctx.sender())?;
+    let p = ctx.db.player_profile().discord_id().find(&session.discord_id)?;
+    Some(MyGamificationProfile {
+        display_name: p.display_name,
+        avatar: p.avatar,
+        favorite_fighter: p.favorite_fighter,
+        bio: p.bio,
+        rank_title: rank_title_for_power(p.power_level).to_string(),
+        power_level: p.power_level,
+        saves_synced: p.saves_synced,
+        coop_sessions: p.coop_sessions,
+        devices_linked: p.unique_devices.len() as u32,
+        achievements: p.achievements,
+    })
+}
+
+/// Public Scouter Power Level leaderboard (only opted-in profiles; never leaks Discord IDs).
+#[view(accessor = public_leaderboard, public)]
+pub fn public_leaderboard(ctx: &AnonymousViewContext) -> Vec<LeaderboardEntry> {
+    ctx.db
+        .player_profile()
+        .is_public_profile()
+        .filter(true)
+        .map(|p| LeaderboardEntry {
+            display_name: p.display_name,
+            favorite_fighter: p.favorite_fighter,
+            rank_title: rank_title_for_power(p.power_level).to_string(),
+            power_level: p.power_level,
+            saves_synced: p.saves_synced,
+            coop_sessions: p.coop_sessions,
+            achievement_count: p.achievements.len() as u32,
+        })
+        .collect()
+}
+
 // ============================================================================
 // Internal Helpers
 // ============================================================================
+
+fn rank_title_for_power(power_level: u64) -> &'static str {
+    match power_level {
+        0..=1_499 => "Earthling",
+        1_500..=4_999 => "Z-Fighter",
+        5_000..=8_999 => "Super Saiyan",
+        9_000..=19_999 => "Over 9000! (SSJ2)",
+        20_000..=49_999 => "Mystic Warrior",
+        50_000..=99_999 => "Majin Slayer",
+        _ => "God of Destruction",
+    }
+}
+
+fn ensure_player_profile(ctx: &ReducerContext, session: &VerifiedSession) -> PlayerProfile {
+    if let Some(existing) = ctx.db.player_profile().discord_id().find(&session.discord_id) {
+        return existing;
+    }
+    let profile = PlayerProfile {
+        discord_id: session.discord_id.clone(),
+        display_name: session.global_name.clone(),
+        avatar: session.avatar.clone(),
+        favorite_fighter: "Gohan".into(),
+        bio: "Training for the World Tournament.".into(),
+        power_level: 1000,
+        saves_synced: 0,
+        coop_sessions: 0,
+        unique_devices: Vec::new(),
+        achievements: vec!["DISCORD_VERIFIED".into()],
+        is_public_profile: true,
+        updated_at: ctx.timestamp,
+    };
+    ctx.db.player_profile().insert(profile.clone());
+    profile
+}
+
+fn unlock_achievement(list: &mut Vec<String>, badge: &str) -> bool {
+    if list.iter().any(|b| b == badge) {
+        return false;
+    }
+    list.push(badge.to_string());
+    true
+}
+
+fn award_save_sync_progress(ctx: &ReducerContext, session: &VerifiedSession, device_label: &str) {
+    let mut profile = ensure_player_profile(ctx, session);
+    profile.saves_synced = profile.saves_synced.saturating_add(1);
+    profile.power_level = profile.power_level.saturating_add(250);
+    if unlock_achievement(&mut profile.achievements, "FIRST_CLOUD_SYNC") {
+        profile.power_level = profile.power_level.saturating_add(500);
+    }
+    if !profile.unique_devices.iter().any(|d| d == device_label) && profile.unique_devices.len() < 8 {
+        profile.unique_devices.push(device_label.to_string());
+        if profile.unique_devices.len() >= 2
+            && unlock_achievement(&mut profile.achievements, "CROSS_DEVICE_WARRIOR")
+        {
+            profile.power_level = profile.power_level.saturating_add(1500);
+        }
+    }
+    profile.updated_at = ctx.timestamp;
+    ctx.db.player_profile().discord_id().update(profile);
+}
+
+fn award_coop_progress(ctx: &ReducerContext, session: &VerifiedSession, is_host: bool) {
+    let mut profile = ensure_player_profile(ctx, session);
+    profile.coop_sessions = profile.coop_sessions.saturating_add(1);
+    profile.power_level = profile.power_level.saturating_add(if is_host { 600 } else { 400 });
+    let badge = if is_host { "COOP_HOST" } else { "COOP_ALLY" };
+    if unlock_achievement(&mut profile.achievements, badge) {
+        profile.power_level = profile.power_level.saturating_add(1000);
+    }
+    profile.updated_at = ctx.timestamp;
+    ctx.db.player_profile().discord_id().update(profile);
+}
 
 fn require_verified_session(ctx: &ReducerContext) -> Result<VerifiedSession, String> {
     ctx.db
