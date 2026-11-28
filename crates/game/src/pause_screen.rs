@@ -678,8 +678,11 @@ pub fn handle_pause_tap(menu: &mut PauseMenu, gx: i32, gy: i32) -> PauseOutcome 
                             o.show_fps = !o.show_fps;
                         }
                     }
-                    (2, 1) => return PauseOutcome::Credits,
-                    (2, 2) => return PauseOutcome::Sleep,
+                    (2, 1) => {
+                        crate::updater::request_update_action();
+                    }
+                    (2, 2) => return PauseOutcome::Credits,
+                    (2, 3) => return PauseOutcome::Sleep,
                     _ => {}
                 }
                 break;
@@ -2127,7 +2130,7 @@ fn draw_options_panel(
 
     let labels: &[&str] = match rem.page {
         1 => &["TOUCH HUD", "FLOAT STICK", "OPACITY", "HAPTICS"],
-        2 => &["SHOW FPS", "CREDITS", "SLEEP MODE"],
+        2 => &["SHOW FPS", "AUTO UPDATE", "CREDITS", "SLEEP MODE"],
         _ => &["SFX VOL", "MUSIC VOL", "TEXT SPD"],
     };
 
@@ -2313,7 +2316,22 @@ fn draw_options_panel(
                     RGBA_GOLD_TEXT,
                 );
             }
-            (2, 1) | (2, 2) => {
+            (2, 1) => {
+                let status = crate::updater::update_status_label();
+                draw_in_box(
+                    frame,
+                    vw,
+                    vh,
+                    &text.small,
+                    &status,
+                    CONTENT_X + CONTENT_W - 10,
+                    ry,
+                    OPT_PAGE_ROW_H,
+                    ALIGN_RIGHT,
+                    [110, 240, 255, 255],
+                );
+            }
+            (2, 2) | (2, 3) => {
                 draw_in_box(
                     frame,
                     vw,

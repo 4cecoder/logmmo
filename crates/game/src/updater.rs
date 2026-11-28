@@ -1053,6 +1053,39 @@ fn apply_staged_update_or_fallback(staged_path: &Path, fallback_url: &str) -> Ap
     }
 }
 
+/// Shared UI-readable update status string + one-shot manual trigger for Pause -> Options -> SYSTEM.
+static SHARED_UPDATE_LABEL: std::sync::OnceLock<Mutex<String>> = std::sync::OnceLock::new();
+static MANUAL_UPDATE_REQUEST: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+fn set_shared_update_label(label: impl Into<String>) {
+    if let Ok(mut guard) = SHARED_UPDATE_LABEL
+        .get_or_init(|| Mutex::new("AUTO: READY".to_string()))
+        .lock()
+    {
+        *guard = label.into();
+    }
+}
+
+/// Returns the short status label shown on the `UPDATE` row of Pause -> Options -> `3. SYSTEM`.
+pub fn update_status_label() -> String {
+    SHARED_UPDATE_LABEL
+        .get_or_init(|| Mutex::new("CHECK >".to_string()))
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_else(|_| "CHECK >".to_string())
+}
+
+/// Signals an immediate update check (or apply if already staged) from Pause -> Options -> `3. SYSTEM`.
+pub fn request_update_action() {
+    MANUAL_UPDATE_REQUEST.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Consumes any pending manual update request (used by both desktop `tick_update_checker` and Android JNI).
+pub fn take_update_request() -> bool {
+    MANUAL_UPDATE_REQUEST.swap(false, std::sync::atomic::Ordering::SeqCst)
+}
+
 pub fn tick_update_checker(
     mut checker: ResMut<UpdateChecker>,
     keys: Res<ButtonInput<KeyCode>>,
@@ -1068,8 +1101,53 @@ pub fn tick_update_checker(
         if let UpdateStatus::Available { download_url, .. } = &next_status {
             checker.fallback_url = download_url.clone();
         }
+        match &next_status {
+            UpdateStatus::UpToDate => set_shared_update_label("UP TO DATE"),
+            UpdateStatus::Available { version, .. } => {
+                set_shared_update_label(format!("GET v{version} >"))
+            }
+            UpdateStatus::ReadyToApply { version, .. } => {
+                set_shared_update_label(format!("APPLY v{version} >"))
+            }
+            UpdateStatus::Failed(_) => set_shared_update_label("RETRY >"),
+            UpdateStatus::Checking => set_shared_update_label("CHECKING..."),
+            UpdateStatus::Idle => set_shared_update_label("CHECK >"),
+        }
         checker.status = next_status;
         checker.rx = None;
+    }
+
+    let manual_trigger = take_update_request();
+    if manual_trigger {
+        match &checker.status {
+            UpdateStatus::ReadyToApply { staged_path, .. } => {
+                let fallback_url = checker.fallback_url.clone();
+                match apply_staged_update_or_fallback(staged_path, &fallback_url) {
+                    ApplyOutcome::Restarting => {
+                        checker.applying = true;
+                        set_shared_update_label("APPLYING...");
+                        if let Some(ref mut exit_msgs) = exit {
+                            exit_msgs.write(AppExit::Success);
+                        }
+                    }
+                    ApplyOutcome::OpenedFallback => {
+                        checker.opened = true;
+                    }
+                }
+                return;
+            }
+            UpdateStatus::Checking => return,
+            _ => {
+                let (tx, rx) = mpsc::channel();
+                checker.status = UpdateStatus::Checking;
+                checker.rx = Some(Mutex::new(rx));
+                set_shared_update_label("CHECKING...");
+                thread::spawn(move || {
+                    let _ = tx.send(fetch_and_stage_update(DEFAULT_MANIFEST_URL, CURRENT_VERSION));
+                });
+                return;
+            }
+        }
     }
 
     let on_menu_screen = screen.as_deref().is_none_or(|s| *s == Screen::Menus);

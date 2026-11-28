@@ -33,6 +33,8 @@ object BuusNativeBridge {
     external fun nativeActiveTechnique(handle: Long): Int
     /** Bitmask of consolidated Pause -> Options remaster settings. */
     external fun nativeRemasterOptions(handle: Long): Int
+    /** Consumes any pending manual Update tap from Pause -> Options -> SYSTEM. */
+    external fun nativeTakeUpdateRequest(handle: Long): Boolean
     external fun nativeTakeMusicWav(handle: Long): ByteArray?
     external fun nativeDrainSfx(handle: Long): IntArray
     external fun nativeDestroy(handle: Long)

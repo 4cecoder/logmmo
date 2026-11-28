@@ -456,6 +456,15 @@ pub extern "system" fn Java_com_buusfury_remaster_BuusNativeBridge_nativeRemaste
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_buusfury_remaster_BuusNativeBridge_nativeTakeUpdateRequest(
+    _env: JNIEnv,
+    _class: JClass,
+    _handle: jlong,
+) -> jboolean {
+    u8::from(buus_fury_pc::updater::take_update_request())
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_buusfury_remaster_BuusNativeBridge_nativeTap(
     _env: JNIEnv,
     _class: JClass,

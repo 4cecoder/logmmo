@@ -64,6 +64,14 @@ class GameActivity : ComponentActivity() {
         engineHandle = BuusNativeBridge.nativeInit(assetsDir.absolutePath, savePath.absolutePath)
         audioEngine = AudioEngine(this, assetsDir)
 
+        // Rigorous silent background update check + SHA-256 pre-download on Android gameplay start.
+        Thread {
+            runCatching {
+                val update = UpdateManager.checkForUpdate() ?: return@Thread
+                UpdateManager.downloadAndVerifyApk(this, update) {}
+            }
+        }.start()
+
         setContent {
             BuusFuryTheme {
                 GamePlayScreen()
@@ -193,6 +201,33 @@ class GameActivity : ComponentActivity() {
                     showFps = (optMask and 8) != 0
                     val steps = ((optMask ushr 4) and 0xF).coerceIn(2, 10)
                     touchOpacity = steps / 10f
+                }
+                if (BuusNativeBridge.nativeTakeUpdateRequest(engineHandle)) {
+                    Toast.makeText(this@GameActivity, "Checking GitHub Releases...", Toast.LENGTH_SHORT).show()
+                    Thread {
+                        val result = runCatching {
+                            val update = UpdateManager.checkForUpdate()
+                            if (update == null) {
+                                runOnUiThread {
+                                    Toast.makeText(this@GameActivity, "LogMMO v${BuildConfig.VERSION_NAME} is up to date!", Toast.LENGTH_SHORT).show()
+                                }
+                                return@Thread
+                            }
+                            runOnUiThread {
+                                Toast.makeText(this@GameActivity, "Downloading v${update.version}...", Toast.LENGTH_SHORT).show()
+                            }
+                            val apk = UpdateManager.downloadAndVerifyApk(this@GameActivity, update) {}
+                            runOnUiThread {
+                                Toast.makeText(this@GameActivity, "v${update.version} verified (SHA-256 OK)!", Toast.LENGTH_SHORT).show()
+                                startActivity(UpdateManager.buildInstallIntent(this@GameActivity, apk))
+                            }
+                        }
+                        result.onFailure { err ->
+                            runOnUiThread {
+                                Toast.makeText(this@GameActivity, "Update check failed: ${err.message}", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }.start()
                 }
                 val w = ((dims ushr 16) and 0xFFFF).toInt().coerceAtLeast(1)
                 val h = (dims and 0xFFFF).toInt().coerceAtLeast(1)
