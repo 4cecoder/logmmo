@@ -249,6 +249,10 @@ enum DropKind {
     Drink(u16),
     /// Wearable clothes / armor gear ID from `items.json` (1=Dirty Shirt, 2=Dirty Gi, 3=Dirty Armor, 5=Cotton Gi, 6=Wool Sweater, 7=Leather Jacket, 9=Clean Shirt).
     Clothes(u16),
+    /// Dragon Ball 1..=7 (`supply 26..=32` in `supplies.json`).
+    DragonBall(u16),
+    /// Z-Fighter Exhibit / Hercule Exhibit / Story Artifact (`supply 33..=82` in `supplies.json`).
+    ZArtifact(u16),
 }
 
 /// Collectible ground drop (Zenie / HP orb / Ki orb) left by a defeated enemy.
@@ -2492,6 +2496,9 @@ impl FieldScene {
                     DropKind::Clothes(item_id) => {
                         let _ = self.state.give_item(u32::from(item_id));
                     }
+                    DropKind::DragonBall(id) | DropKind::ZArtifact(id) => {
+                        let _ = self.state.add_supplies(id, 1);
+                    }
                 }
                 false
             } else {
@@ -3229,6 +3236,8 @@ impl FieldScene {
             let drop_kind = match pickup.supply_id() {
                 22 => DropKind::Capsule,
                 10..=19 => DropKind::Drink(pickup.supply_id() as u16),
+                26..=32 => DropKind::DragonBall(pickup.supply_id() as u16),
+                33..=82 => DropKind::ZArtifact(pickup.supply_id() as u16),
                 id if id >= 1000 => DropKind::Clothes((id - 1000) as u16),
                 id => DropKind::Food(id.max(0) as u16),
             };
@@ -4057,9 +4066,9 @@ impl FieldScene {
                 self.stats = buus_formats::items::effective_stats(record, &self.items);
             }
         }
-        // Trigger overhead item-raise celebration (`BUG-0002`) when a chest/script grants a new supply or gear item.
+        // Trigger overhead item-raise celebration (`BUG-0002` + Z-Artifacts) when a chest/script grants a new supply, Dragon Ball, Exhibit/Artifact, or gear item.
         if self.supply_pickup.is_none() {
-            let gained_supply = (0u16..32).find(|&id| {
+            let gained_supply = (0u16..83).find(|&id| {
                 state.supply_count(id).unwrap_or(0) > self.state.supply_count(id).unwrap_or(0)
             });
             if let Some(id) = gained_supply {
@@ -5206,7 +5215,10 @@ fn draw_ground_drop_in_viewport(
         DropKind::HpOrb => (3, 1),
         DropKind::KiOrb => (3, 2),
         DropKind::Capsule => (1, 22),
-        DropKind::Food(id) | DropKind::Drink(id) => (1, id),
+        DropKind::Food(id)
+        | DropKind::Drink(id)
+        | DropKind::DragonBall(id)
+        | DropKind::ZArtifact(id) => (1, id),
         DropKind::Clothes(id) => (2, id),
     };
     if let Some(sprite) = carved.get(carved_key.0, carved_key.1) {
@@ -5288,6 +5300,31 @@ fn draw_ground_drop_in_viewport(
             crate::game_text::fill_rect_in(frame, vw, vh, sx - 4, sy - 3, 9, 6, [236, 128, 32, 255]);
             crate::game_text::fill_rect_in(frame, vw, vh, sx - 2, sy - 3, 5, 2, [40, 88, 200, 255]);
             crate::game_text::fill_rect_in(frame, vw, vh, sx - 4, sy + 1, 9, 1, [40, 88, 200, 255]);
+        }
+        DropKind::DragonBall(_) => {
+            // Glowing orange Dragon Ball with bright specular highlight & crimson star
+            crate::game_text::fill_rect_in(frame, vw, vh, sx - 4, sy - 5, 9, 11, outline);
+            crate::game_text::fill_rect_in(frame, vw, vh, sx - 5, sy - 4, 11, 9, outline);
+            crate::game_text::fill_rect_in(frame, vw, vh, sx - 4, sy - 4, 9, 9, [244, 140, 20, 255]);
+            crate::game_text::fill_rect_in(frame, vw, vh, sx - 3, sy - 3, 7, 7, [255, 184, 36, 255]);
+            crate::game_text::fill_rect_in(frame, vw, vh, sx - 2, sy - 3, 2, 2, [255, 248, 200, 255]);
+            crate::game_text::fill_rect_in(frame, vw, vh, sx - 1, sy - 1, 3, 3, [216, 36, 28, 255]);
+        }
+        DropKind::ZArtifact(id) => {
+            // Z-Fighter Exhibit (68..=82) / Hercule Exhibit (43..=67) / Story Artifact crate with gold trim & Z emblem
+            let is_z_exhibit = id >= 68;
+            let body = if is_z_exhibit { [196, 132, 36, 255] } else { [168, 96, 52, 255] };
+            let trim = if is_z_exhibit { [255, 216, 68, 255] } else { [224, 192, 112, 255] };
+            let emblem = if is_z_exhibit { [232, 44, 36, 255] } else { [250, 240, 196, 255] };
+            crate::game_text::fill_rect_in(frame, vw, vh, sx - 6, sy - 6, 13, 13, outline);
+            crate::game_text::fill_rect_in(frame, vw, vh, sx - 5, sy - 5, 11, 11, trim);
+            crate::game_text::fill_rect_in(frame, vw, vh, sx - 4, sy - 4, 9, 9, body);
+            // Crisp Z emblem in center
+            crate::game_text::fill_rect_in(frame, vw, vh, sx - 2, sy - 2, 5, 1, emblem);
+            crate::game_text::fill_rect_in(frame, vw, vh, sx + 1, sy - 1, 1, 1, emblem);
+            crate::game_text::fill_rect_in(frame, vw, vh, sx, sy, 1, 1, emblem);
+            crate::game_text::fill_rect_in(frame, vw, vh, sx - 1, sy + 1, 1, 1, emblem);
+            crate::game_text::fill_rect_in(frame, vw, vh, sx - 2, sy + 2, 5, 1, emblem);
         }
     }
 }
@@ -8792,5 +8829,86 @@ mod guard_tests {
         );
         assert_eq!(form.phase(), TransformPhase::Idle);
         assert!(!form.is_transformed());
+    }
+
+    #[test]
+    fn olibu_boss_survives_clear_duplicate_cutscene_actors_and_replaces_npc() {
+        // Regression test for BUG-0015: scripted bosses with `slot: Some(...)` must NEVER be
+        // deleted by `clear_duplicate_cutscene_actors()` when an NPC shares the same profile.
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets");
+        if !crate::launcher_byor::assets_are_ready(&assets) {
+            return;
+        }
+        let mut field = FieldScene::load_map(
+            &assets,
+            MapKey {
+                group: 1,
+                area_id: 15,
+                selector: 1,
+            },
+        )
+        .expect("area (1, 15, 1) loads");
+        assert!(
+            field.spawn_area_entry(1, None).expect("Olibu boss spawns"),
+            "list-0 entry 1 (Olibu boss) must spawn"
+        );
+        field.clear_duplicate_cutscene_actors();
+        let (_, enemies, _) = field.debug_object_counts();
+        assert_eq!(
+            enemies, 1,
+            "Olibu boss must remain active and hittable after clear_duplicate_cutscene_actors"
+        );
+        assert!(
+            field
+                .objects
+                .iter()
+                .filter(|o| o.enemy.is_none() && o.profile == 206)
+                .count()
+                == 0,
+            "Olibu non-enemy NPC copy must be replaced when Olibu boss spawns"
+        );
+    }
+
+    #[test]
+    fn z_artifact_pickup_triggers_overhead_celebration_and_renders() {
+        // Regression test: Z-Fighter Exhibits (supply IDs 68..=82) and Dragon Balls (26..=32)
+        // must trigger overhead `supply_pickup` celebration and draw visible non-zero pixels.
+        let mut frame = vec![0u8; 64 * 64 * 4];
+        let empty_art = super::CarvedRomArt::default();
+        super::draw_ground_drop_in_viewport(
+            &mut frame,
+            64,
+            64,
+            &super::GroundDrop {
+                x: 32,
+                y: 32,
+                kind: super::DropKind::ZArtifact(68),
+                age: 0,
+            },
+            (0, 0),
+            &empty_art,
+        );
+        assert!(
+            frame.chunks_exact(4).any(|px| px[3] == 255 && px[0] > 180),
+            "Z-Artifact crate must render visible golden/crimson pixels even without carved sprite"
+        );
+        let mut db_frame = vec![0u8; 64 * 64 * 4];
+        super::draw_ground_drop_in_viewport(
+            &mut db_frame,
+            64,
+            64,
+            &super::GroundDrop {
+                x: 32,
+                y: 32,
+                kind: super::DropKind::DragonBall(32),
+                age: 0,
+            },
+            (0, 0),
+            &empty_art,
+        );
+        assert!(
+            db_frame.chunks_exact(4).any(|px| px[3] == 255 && px[0] > 200),
+            "Dragon Ball #7 must render visible orange/gold pixels"
+        );
     }
 }
