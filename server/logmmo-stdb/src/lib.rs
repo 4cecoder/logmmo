@@ -118,6 +118,42 @@ pub struct PlayerProfile {
     pub updated_at: Timestamp,
 }
 
+#[table(accessor = bug_report)]
+#[derive(Clone, Debug)]
+pub struct BugReport {
+    #[primary_key]
+    #[auto_inc]
+    pub id: u64,
+    #[index(btree)]
+    pub reporter_identity: Identity,
+    pub reporter_name: String,
+    pub client_bug_id: String,
+    pub category: String,
+    pub note: String,
+    pub device: String,
+    pub version: String,
+    pub screen_mode: i32,
+    pub fps: String,
+    #[index(btree)]
+    pub status: String,
+    pub created_at: Timestamp,
+}
+
+#[derive(SpacetimeType, Clone, Debug, PartialEq, Eq)]
+pub struct PublicBugSummary {
+    pub id: u64,
+    pub client_bug_id: String,
+    pub reporter_name: String,
+    pub category: String,
+    pub note: String,
+    pub device: String,
+    pub version: String,
+    pub screen_mode: i32,
+    pub fps: String,
+    pub status: String,
+    pub created_at: Timestamp,
+}
+
 // ============================================================================
 // Public Return / View Types
 // ============================================================================
@@ -683,6 +719,102 @@ pub fn my_gamification(ctx: &ViewContext) -> Option<MyGamificationProfile> {
         devices_linked: p.unique_devices.len() as u32,
         achievements: p.achievements,
     })
+}
+
+/// Submits an in-game bug report (from Android, macOS, Windows, Linux, or Web).
+/// Rate-limited to 1 report per 15 seconds per identity; awards +350 Power Level & `BUG_HUNTER`
+/// badge automatically if the caller has a verified Discord session.
+#[reducer]
+pub fn submit_bug_report(
+    ctx: &ReducerContext,
+    client_bug_id: String,
+    category: String,
+    note: String,
+    device: String,
+    version: String,
+    screen_mode: i32,
+    fps: String,
+) -> Result<(), String> {
+    const BUG_COOLDOWN_MICROS: i64 = 15_000_000;
+    let sender = ctx.sender();
+    if let Some(latest) = ctx
+        .db
+        .bug_report()
+        .reporter_identity()
+        .filter(sender)
+        .max_by_key(|r| r.created_at)
+    {
+        if ctx.timestamp < latest.created_at + TimeDuration::from_micros(BUG_COOLDOWN_MICROS) {
+            return Err("Bug report rate limit: please wait 15 seconds between reports".into());
+        }
+    }
+
+    let clean_note = sanitize_text(&note, 500, "");
+    if clean_note.is_empty() {
+        return Err("Bug report note cannot be empty".into());
+    }
+    let clean_cat = match category.trim().to_ascii_uppercase().as_str() {
+        "BUG" => "BUG",
+        "VISUAL" => "VISUAL",
+        "AUDIO" => "AUDIO",
+        "UX" => "UX",
+        _ => "BUG",
+    };
+
+    let session = ctx.db.verified_session().identity().find(sender);
+    let reporter_name = session
+        .as_ref()
+        .map(|s| s.global_name.clone())
+        .unwrap_or_else(|| "Z-Fighter Tester".to_string());
+
+    ctx.db.bug_report().insert(BugReport {
+        id: 0,
+        reporter_identity: sender,
+        reporter_name,
+        client_bug_id: sanitize_text(&client_bug_id, 48, "BUG"),
+        category: clean_cat.to_string(),
+        note: clean_note,
+        device: sanitize_text(&device, 64, "Unknown"),
+        version: sanitize_text(&version, 24, "0.1.0"),
+        screen_mode,
+        fps: sanitize_text(&fps, 16, ""),
+        status: "open".to_string(),
+        created_at: ctx.timestamp,
+    });
+
+    if let Some(s) = session {
+        let mut profile = ensure_player_profile(ctx, &s);
+        profile.power_level = profile.power_level.saturating_add(350);
+        if unlock_achievement(&mut profile.achievements, "BUG_HUNTER") {
+            profile.power_level = profile.power_level.saturating_add(750);
+        }
+        profile.updated_at = ctx.timestamp;
+        ctx.db.player_profile().discord_id().update(profile);
+    }
+    Ok(())
+}
+
+/// Public open bug report feed for the Bug Hub (sanitized, never exposes identities or Discord IDs).
+#[view(accessor = public_bug_feed, public)]
+pub fn public_bug_feed(ctx: &AnonymousViewContext) -> Vec<PublicBugSummary> {
+    ctx.db
+        .bug_report()
+        .status()
+        .filter(&"open".to_string())
+        .map(|r| PublicBugSummary {
+            id: r.id,
+            client_bug_id: r.client_bug_id,
+            reporter_name: r.reporter_name,
+            category: r.category,
+            note: r.note,
+            device: r.device,
+            version: r.version,
+            screen_mode: r.screen_mode,
+            fps: r.fps,
+            status: r.status,
+            created_at: r.created_at,
+        })
+        .collect()
 }
 
 /// Public Scouter Power Level leaderboard (only opted-in profiles; never leaks Discord IDs).

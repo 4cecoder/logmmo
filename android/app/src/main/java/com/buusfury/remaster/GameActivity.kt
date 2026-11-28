@@ -197,7 +197,32 @@ class GameActivity : ComponentActivity() {
             }
             arr.put(entry)
             runCatching { listFile.writeText(arr.toString(2)) }
-            Toast.makeText(this@GameActivity, "Saved $bugId to qa_bugs!", Toast.LENGTH_SHORT).show()
+            // Silently sync bug report to LogMMO SpacetimeDB via hidden Netlify Edge Gateway.
+            val syncArgs = JSONArray().apply {
+                put(bugId)
+                put(bugCategory)
+                put(bugNote.ifBlank { "(no note)" })
+                put("${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})")
+                put(BuildConfig.VERSION_NAME)
+                put(screenMode)
+                put(fpsText)
+            }.toString()
+            Thread {
+                runCatching {
+                    val url = java.net.URL("https://logmmo-gw.seridian.dev/v1/database/logmmo/call/submit_bug_report")
+                    val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 5000
+                        readTimeout = 5000
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json")
+                    }
+                    conn.outputStream.use { it.write(syncArgs.toByteArray(Charsets.UTF_8)) }
+                    conn.responseCode
+                    conn.disconnect()
+                }
+            }.start()
+            Toast.makeText(this@GameActivity, "Saved & synced $bugId!", Toast.LENGTH_SHORT).show()
             showBugDialog = false
             if (openWeb) {
                 val title = Uri.encode("[$bugCategory] ${bugNote.take(80).ifBlank { "Android Bug Report" }}")
