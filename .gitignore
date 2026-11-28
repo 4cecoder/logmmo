@@ -8,6 +8,11 @@
 
 # BYOR Policy: NEVER commit GBA ROMs, saves, or ROM-extracted assets
 /assets/
+# Private local ops / infrastructure docs (never commit to public GitHub)
+docs/PRIVATE_OPS_AND_SECRETS.md
+.env
+.env.*
+*.obb
 *.gba
 *.sav
 *.eep
