@@ -90,7 +90,8 @@ pub struct RomCandidate {
 pub fn assets_are_ready(assets_dir: &Path) -> bool {
     assets_dir.join("fonts").join("fonts.json").is_file()
         && assets_dir.join("text").join("strings.json").is_file()
-        && assets_dir.join("content").join("manifest.json").is_file()
+        && (assets_dir.join("content").join("rom-content.json").is_file()
+            || assets_dir.join("content").join("manifest.json").is_file())
 }
 
 /// Returns the standard user folders scanned for `.gba` cartridges:
