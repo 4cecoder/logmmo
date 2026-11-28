@@ -20,42 +20,42 @@ import { ByorModal, ReportBugModal } from "@/components/Modals";
 import { NostalgiaBar } from "@/components/NostalgiaBar";
 
 const STATS = [
-  { label: "Frame Rate", value: "60 FPS", sub: "Native Rust + Bevy" },
-  { label: "Viewport", value: "16:9 HD", sub: "Retina HUD & Scouter" },
-  { label: "Techniques", value: "23 / 23", sub: "SSJ, SSJ3, Fusion Dance" },
-  { label: "Crossplay", value: "4 OSes", sub: "macOS, Win, Linux, Android" },
+  { label: "Frame Rate", value: "60 FPS", sub: "Pure Rust + Bevy 0.20" },
+  { label: "On-Device Carver", value: "14,094+", sub: "Assets from 1 .gba ROM" },
+  { label: "Co-Op & Saves", value: "Discord", sub: "SpacetimeDB Cloud Sync" },
+  { label: "Crossplay", value: "5 Targets", sub: "Android, macOS, Win, Linux, Web" },
 ];
 
 const LAYERS = [
   {
-    icon: Zap,
-    title: "1:1 GBA Campaign & Bytecode VM",
-    body: "Deterministic ROM script execution, decoded area triggers, all 23 playable techniques, and full Saga 1 to 9 progression.",
-  },
-  {
-    icon: Sparkles,
-    title: "Retina HUD, Scouter & Dragon Radar",
-    body: "Custom high-DPI metallic HUD frames, pure-alpha technique icons, live Scouter target scanning, and animated Dragon Radar.",
+    icon: Cpu,
+    title: "100% On-Device Pure-Rust Cartridge Carver",
+    body: "Pick your legally dumped US dbz.gba cartridge once on Android, Desktop, or Web. LogMMO carves all 14,094 maps, sprites, fonts, scripts, portraits, and songs natively in seconds.",
   },
   {
     icon: Users,
-    title: "Host-Authoritative Co-Op & MMO Hub",
-    body: "LAN/Internet co-op today, expanding to 100s-of-players sharded World Hubs and Anti-Grief instanced story co-op.",
-  },
-  {
-    icon: Mic,
-    title: "Spatial Voice & Anti-Cheat Pipeline",
-    body: "LiveKit proximity voice with distance falloff, auto-EQ, RNNoise, and server-authoritative anti-cheat in our v0.2.0 milestone.",
+    title: "Co-Op Server Autofind & Private Join Codes",
+    body: "Host or join LAN/Wi-Fi/Online Z-Fighter parties via /coop/, browse open public rooms, or share 6-character private join codes and Android QR handoffs.",
   },
   {
     icon: ShieldCheck,
-    title: "SHA-256 Verified Auto-Updates",
-    body: "Every GitHub Release publishes latest.json + SHA256SUMS.txt so desktop and Android clients update safely in one click.",
+    title: "Discord OAuth2, Cloud Saves & Scouter Ranks",
+    body: "Server-side Discord verification via SpacetimeDB syncs your 8 KB save.eep across devices while leveling your Scouter Power Level and unlocking community badges on /profile/.",
   },
   {
-    icon: Cpu,
-    title: "Zero-ROM BYOR Architecture",
-    body: "100% clean-room Rust engine. Point LogMMO at your legally dumped US dbz.gba cartridge once and play immediately.",
+    icon: Zap,
+    title: "1:1 GBA Campaign, 2.5D Flight & Bytecode VM",
+    body: "Deterministic ROM script execution, authentic 2.5D Earth World Map flight, all 23 playable techniques, and full Saga 1 to 9 progression at 60 FPS on Bevy 0.20.",
+  },
+  {
+    icon: Sparkles,
+    title: "Retina HUD, Scouter & Silent Auto-Updates",
+    body: "Custom high-DPI metallic HUD frames, Pause -> Options -> SYSTEM auto-updater with SHA-256 verification, and built-in screenshot bug reporting.",
+  },
+  {
+    icon: Mic,
+    title: "v0.2.0 MMO World Hub & Proximity Voice",
+    body: "Expanding next to 100s-of-players sharded World Hubs, Anti-Grief instanced story co-op, and LiveKit spatial proximity voice chat.",
   },
 ];
 

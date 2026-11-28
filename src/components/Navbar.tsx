@@ -13,6 +13,8 @@ import {
   Map,
   Menu,
   Terminal,
+  Trophy,
+  Users,
   X,
 } from "lucide-react";
 import {
@@ -37,10 +39,11 @@ function DiscordGlyph({ className = "h-3.5 w-3.5" }: { className?: string }) {
 
 const NAV_ITEMS = [
   { href: "/", label: "Home", icon: Home },
-  { href: "/coop/", label: "Co-Op", icon: Terminal },
-  { href: "/play/", label: "Play (WASM)", icon: Gamepad2 },
+  { href: "/coop/", label: "Co-Op", icon: Users },
+  { href: "/profile/", label: "Profile", icon: Trophy },
+  { href: "/play/", label: "Play", icon: Gamepad2 },
   { href: "/download/", label: "Download", icon: Download },
-  { href: "/setup/", label: "BYOR Guide", icon: Compass },
+  { href: "/setup/", label: "BYOR", icon: Compass },
   { href: "/roadmap/", label: "Roadmap", icon: Map },
   { href: "/report/", label: "Report", icon: Bug },
 ];
