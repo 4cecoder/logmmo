@@ -5,6 +5,7 @@
 use std::error::Error;
 use std::path::PathBuf;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use bevy::asset::{Assets, RenderAssetUsages};
 use bevy::ecs::message::Messages;
@@ -321,6 +322,50 @@ impl AndroidEngine {
 
 /// Global handle slot (thread-safe, avoids raw pointer lifetime issues across JNI calls).
 static ENGINE: Mutex<Option<AndroidEngine>> = Mutex::new(None);
+static LAST_INIT_ERROR: Mutex<String> = Mutex::new(String::new());
+static CARVE_PROGRESS_MILLI: AtomicU32 = AtomicU32::new(0);
+static CARVE_STATUS_MSG: Mutex<String> = Mutex::new(String::new());
+
+fn set_carve_progress(frac: f32, status: &str) {
+    let milli = (frac.clamp(0.0, 1.0) * 1000.0).round() as u32;
+    CARVE_PROGRESS_MILLI.store(milli, Ordering::Relaxed);
+    if let Ok(mut guard) = CARVE_STATUS_MSG.lock() {
+        guard.clear();
+        guard.push_str(status);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_buusfury_remaster_BuusNativeBridge_nativeLastInitError<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) -> JString<'local> {
+    let msg = LAST_INIT_ERROR
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default();
+    env.new_string(msg).unwrap_or_default()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_buusfury_remaster_MainActivity_nativeCarveProgress(
+    _env: JNIEnv,
+    _class: JClass,
+) -> jni::sys::jfloat {
+    (CARVE_PROGRESS_MILLI.load(Ordering::Relaxed) as f32) / 1000.0
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_buusfury_remaster_MainActivity_nativeCarveStatus<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) -> JString<'local> {
+    let msg = CARVE_STATUS_MSG
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default();
+    env.new_string(msg).unwrap_or_default()
+}
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_buusfury_remaster_BuusNativeBridge_nativeInit(
@@ -337,6 +382,9 @@ pub extern "system" fn Java_com_buusfury_remaster_BuusNativeBridge_nativeInit(
     };
     match AndroidEngine::new(assets, save) {
         Ok(engine) => {
+            if let Ok(mut err) = LAST_INIT_ERROR.lock() {
+                err.clear();
+            }
             if let Ok(mut guard) = ENGINE.lock() {
                 *guard = Some(engine);
                 return 1;
@@ -344,7 +392,11 @@ pub extern "system" fn Java_com_buusfury_remaster_BuusNativeBridge_nativeInit(
             0
         }
         Err(err) => {
-            eprintln!("[buus-android] nativeInit failed: {err}");
+            let msg = format!("{err}");
+            eprintln!("[buus-android] nativeInit failed: {msg}");
+            if let Ok(mut guard) = LAST_INIT_ERROR.lock() {
+                *guard = msg;
+            }
             0
         }
     }
@@ -518,9 +570,14 @@ pub fn pack_gba_rom_to_obb(
         }
     })?;
 
-    let obb_bytes = buus_formats::carver::pack_rom_obb(rom_bytes)
-        .map_err(|err| format!("Could not pack cartridge assets: {err}"))?;
+    set_carve_progress(0.02, "Validating GBA cartridge...");
+    let obb_bytes = buus_formats::carver::pack_rom_obb_with_progress(
+        rom_bytes,
+        &mut |frac, msg| set_carve_progress(frac, msg),
+    )
+    .map_err(|err| format!("Could not pack cartridge assets: {err}"))?;
 
+    set_carve_progress(0.98, "Verifying packed OBB checksums...");
     buus_formats::carver::verify_stored_obb(&obb_bytes)
         .map_err(|err| format!("Packed cartridge archive failed verification: {err}"))?;
 

@@ -321,13 +321,26 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     }
                 } else {
                     val romBytes = readRomBytesBounded(uri)
-                    _uiState.update {
-                        it.copy(
-                            progress = 0.25f,
-                            statusText = "Verifying & packing cartridge...",
-                        )
+                    val progressJob = viewModelScope.launch(Dispatchers.IO) {
+                        while (true) {
+                            val pct = runCatching { MainActivity.nativeCarveProgress() }.getOrDefault(0f)
+                            val msg = runCatching { MainActivity.nativeCarveStatus() }.getOrDefault("")
+                            if (msg.isNotEmpty() || pct > 0f) {
+                                _uiState.update {
+                                    it.copy(
+                                        progress = (0.05f + pct * 0.70f).coerceIn(0.05f, 0.78f),
+                                        statusText = msg.ifEmpty { "Carving GBA cartridge assets..." },
+                                    )
+                                }
+                            }
+                            kotlinx.coroutines.delay(100)
+                        }
                     }
-                    val result = MainActivity.nativePackGbaRomToObb(romBytes, dest.absolutePath)
+                    val result = try {
+                        MainActivity.nativePackGbaRomToObb(romBytes, dest.absolutePath)
+                    } finally {
+                        progressJob.cancel()
+                    }
                     if (!result.startsWith("OK:")) {
                         val reason = result.removePrefix("ERR:").trim()
                             .ifEmpty { "Could not verify your .gba cartridge file." }

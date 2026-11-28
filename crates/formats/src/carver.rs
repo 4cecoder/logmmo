@@ -16,10 +16,11 @@ use crate::byor_extract::{ByorError, EXPECTED_US_SHA1, validate_rom_bytes};
 use crate::dialogue_text::{decode_pool, split_entries};
 use crate::gba::indexed_pixels_to_rgba;
 use crate::png::{bgr555_palette, indexed_png};
-use crate::resource::decode_resource;
+use crate::resource::{decode_packed_stream, decode_resource};
 use crate::rom::{INTRO_PALETTE_ADDRESS, INTRO_PIXEL_BYTES, INTRO_RESOURCE_ADDRESS};
-use crate::sprite_extract::{OBJ_PALETTE, tiles_to_linear};
+use crate::sprite_extract::{OBJ_PALETTE, read_frame, read_profiles, tiles_to_linear};
 use crate::techniques::{SSJ_AURA_FRAME_ADDRS, SSJ_BURST_FRAME_ADDRS, TECHNIQUE_COUNT};
+use std::collections::BTreeSet;
 
 const ROM_BASE: u32 = 0x0800_0000;
 const DIALOGUE_POOL_TABLE: u32 = 0x087B_5B64;
@@ -373,10 +374,21 @@ pub fn try_carve_intro_rgba(rom_bytes: &[u8]) -> Result<Option<Vec<u8>>, ByorErr
 /// Missing/zeroed ROM tables (e.g. in minimal header-only synthetic test ROMs) are skipped
 /// gracefully so both real cartridge dumps and test fixtures produce clean bundles.
 pub fn carve_rom_bundle(rom_bytes: &[u8]) -> Result<Vec<VirtualFile>, ByorError> {
+    carve_rom_bundle_with_progress(rom_bytes, &mut |_, _| {})
+}
+
+/// Validates a US Buu's Fury ROM and carves all pure-Rust in-memory ROM assets while reporting
+/// intuitive stage progress `(0.0..=1.0, status_message)` to `on_progress`.
+pub fn carve_rom_bundle_with_progress(
+    rom_bytes: &[u8],
+    on_progress: &mut dyn FnMut(f32, &str),
+) -> Result<Vec<VirtualFile>, ByorError> {
+    on_progress(0.05, "Validating Buu's Fury GBA cartridge...");
     let info = validate_rom_bytes(rom_bytes)?;
     let sha1 = sha1_hex(rom_bytes);
     let mut files = Vec::new();
 
+    on_progress(0.10, "Carving title screen & palettes...");
     if let Some((pixels, palette)) = decode_intro_assets(rom_bytes) {
         files.push(VirtualFile {
             rel_path: "title_intro.indexed".to_string(),
@@ -387,6 +399,11 @@ pub fn carve_rom_bundle(rom_bytes: &[u8]) -> Result<Vec<VirtualFile>, ByorError>
             bytes: palette,
         });
     }
+
+    on_progress(0.16, "Carving proportional GBA fonts & 1,534 dialogue strings...");
+    carve_fonts(rom_bytes, &mut files);
+    carve_strings(rom_bytes, &mut files);
+    carve_dialogue_pools(rom_bytes, &mut files);
 
     if let Some(obj_pal) = rom_slice(rom_bytes, OBJ_PALETTE, 512)
         && obj_pal.iter().any(|&b| b != 0)
@@ -399,13 +416,25 @@ pub fn carve_rom_bundle(rom_bytes: &[u8]) -> Result<Vec<VirtualFile>, ByorError>
             rel_path: "hud/palette.bgr555".to_string(),
             bytes: obj_pal.to_vec(),
         });
+        files.push(VirtualFile {
+            rel_path: "content/assets/obj_palette.bin".to_string(),
+            bytes: obj_pal.to_vec(),
+        });
+        on_progress(0.24, "Carving technique icons & Saiyan transformation auras...");
         carve_technique_icons(rom_bytes, obj_pal, &mut files);
         carve_transform_aura(rom_bytes, obj_pal, &mut files);
+
+        on_progress(0.32, "Carving character sprites (297 profiles)...");
+        carve_sprites(rom_bytes, obj_pal, &mut files, on_progress);
     }
 
-    carve_dialogue_pools(rom_bytes, &mut files);
+    on_progress(0.72, "Carving 522 story script packages...");
+    carve_scripts(rom_bytes, &mut files);
+
+    on_progress(0.82, "Carving 2.5D Earth World Map terrain...");
     carve_world_map_ground(rom_bytes, &mut files);
 
+    on_progress(0.88, "Writing verified BYOR manifest...");
     let carved_paths: Vec<String> = files.iter().map(|f| f.rel_path.clone()).collect();
     let manifest = json!({
         "format": "logmmo-byor-1",
@@ -434,10 +463,378 @@ pub fn carve_rom_bundle(rom_bytes: &[u8]) -> Result<Vec<VirtualFile>, ByorError>
 }
 
 /// Validates a US Buu's Fury ROM, carves all in-memory virtual files, and packs them
-/// into a stored-ZIP Android `.obb` archive ready for `main.10003.com.logmmo.client.obb`.
+/// into a stored-ZIP Android `.obb` archive ready for `main.<versionCode>.com.logmmo.client.obb`.
 pub fn pack_rom_obb(rom_bytes: &[u8]) -> Result<Vec<u8>, ByorError> {
-    let files = carve_rom_bundle(rom_bytes)?;
-    Ok(pack_stored_obb(&files))
+    pack_rom_obb_with_progress(rom_bytes, &mut |_, _| {})
+}
+
+/// Same as [`pack_rom_obb`] with live stage progress updates `(0.0..=1.0, status_message)`.
+pub fn pack_rom_obb_with_progress(
+    rom_bytes: &[u8],
+    on_progress: &mut dyn FnMut(f32, &str),
+) -> Result<Vec<u8>, ByorError> {
+    let files = carve_rom_bundle_with_progress(rom_bytes, on_progress)?;
+    on_progress(0.92, "Packing stored-ZIP Android OBB archive...");
+    let obb = pack_stored_obb(&files);
+    on_progress(0.97, "Verifying CRC-32 checksums...");
+    Ok(obb)
+}
+
+fn carve_fonts(rom_bytes: &[u8], out: &mut Vec<VirtualFile>) {
+    const FONT_SPECS: [(&str, u32, u32, u32, &str); 3] = [
+        ("small", 0x0806_E050, 0x0806_D4E0, 7, "small_atlas.png"),
+        ("large", 0x0806_EE6C, 0x0806_E05C, 11, "large_atlas.png"),
+        ("title", 0x0875_48DC, 0x0875_3A20, 0, "title_atlas.png"),
+    ];
+    let mut font_entries = Vec::new();
+    for (name, hdr_addr, tbl_addr, default_width, atlas) in FONT_SPECS {
+        let Some(tbl_off) = rom_offset(rom_bytes, tbl_addr) else {
+            continue;
+        };
+        if tbl_off + 256 * 2 > rom_bytes.len() {
+            continue;
+        }
+        // Skip synthetic header-only test ROMs where font tables are all zeros
+        if !rom_bytes[tbl_off..tbl_off + 256 * 2].iter().any(|&b| b != 0) {
+            continue;
+        }
+        let mut glyphs = Vec::with_capacity(255);
+        for code in 0..255usize {
+            let entry_words = usize::from(read_le_u16(rom_bytes, tbl_off + code * 2).unwrap_or(0));
+            let glyph_off = tbl_off + entry_words * 2;
+            let width = usize::from(read_le_u16(rom_bytes, glyph_off).unwrap_or(0)).min(32);
+            let mut columns = Vec::with_capacity(width);
+            for col in 0..width {
+                let bits = read_le_u16(rom_bytes, glyph_off + 2 + col * 2).unwrap_or(0);
+                columns.push(bits);
+            }
+            glyphs.push(json!({
+                "code": code,
+                "width": width,
+                "columns": columns,
+            }));
+        }
+        font_entries.push(json!({
+            "name": name,
+            "rom_address": format!("{hdr_addr:#010x}"),
+            "glyph_table": format!("{tbl_addr:#010x}"),
+            "default_width": default_width,
+            "advance": "width + 1",
+            "atlas": atlas,
+            "cell_size": 16,
+            "glyphs": glyphs,
+        }));
+    }
+    if font_entries.is_empty() {
+        return;
+    }
+    let manifest = json!({
+        "source": "Dragon Ball Z: Buu's Fury (GBA); carved natively by LogMMO",
+        "glyph_format": "columns left to right; bit n of a column is pixel row n",
+        "fonts": font_entries,
+    });
+    if let Ok(bytes) = serde_json::to_vec(&manifest) {
+        out.push(VirtualFile {
+            rel_path: "fonts/fonts.json".to_string(),
+            bytes,
+        });
+    }
+}
+
+fn read_utf16_string(rom_bytes: &[u8], addr: u32) -> Option<(String, Vec<u16>)> {
+    let mut off = rom_offset(rom_bytes, addr)?;
+    let mut units = Vec::new();
+    while off + 2 <= rom_bytes.len() && units.len() < 4096 {
+        let u = u16::from_le_bytes([rom_bytes[off], rom_bytes[off + 1]]);
+        if u == 0 {
+            break;
+        }
+        units.push(u);
+        off += 2;
+    }
+    let mut text = String::new();
+    for &u in &units {
+        if u == 0x0A {
+            text.push('\n');
+        } else if u < 0x20 {
+            let _ = write!(text, "{{0x{u:02x}}}");
+        } else if let Some(ch) = char::from_u32(u32::from(u)) {
+            text.push(ch);
+        }
+    }
+    Some((text, units))
+}
+
+fn carve_strings(rom_bytes: &[u8], out: &mut Vec<VirtualFile>) {
+    const STRING_TABLE_PTRS: u32 = 0x0806_BCE8;
+    const STRING_COUNT: usize = 1534;
+    const SHOP_ADDRS: [u32; 17] = [
+        0x0877_F09A, 0x0877_F132, 0x0877_F204, 0x0877_F402, 0x0877_F494, 0x0877_F564,
+        0x0877_F788, 0x0877_F826, 0x0877_F8D0, 0x0877_F9A8, 0x0877_FB3A, 0x0877_FBDE,
+        0x0877_FCA6, 0x0877_FE30, 0x0877_FEE8, 0x0878_0040, 0x0878_00F0,
+    ];
+    let Some(tbl_off) = rom_offset(rom_bytes, STRING_TABLE_PTRS) else {
+        return;
+    };
+    if tbl_off + STRING_COUNT * 4 > rom_bytes.len() {
+        return;
+    }
+    let first_ptr = read_le_u32(rom_bytes, tbl_off).unwrap_or(0);
+    if first_ptr < ROM_BASE {
+        return;
+    }
+    let mut string_table = Vec::with_capacity(STRING_COUNT);
+    for id in 0..STRING_COUNT {
+        let ptr = read_le_u32(rom_bytes, tbl_off + id * 4).unwrap_or(0);
+        let (text, units) = read_utf16_string(rom_bytes, ptr).unwrap_or_default();
+        string_table.push(json!({
+            "id": id,
+            "rom_address": format!("{ptr:#010x}"),
+            "text": text,
+            "units": units,
+        }));
+    }
+    let mut shop_text = Vec::with_capacity(SHOP_ADDRS.len());
+    for addr in SHOP_ADDRS {
+        if let Some((text, units)) = read_utf16_string(rom_bytes, addr) {
+            shop_text.push(json!({
+                "rom_address": format!("{addr:#010x}"),
+                "text": text,
+                "units": units,
+            }));
+        }
+    }
+    let manifest = json!({
+        "source": "Dragon Ball Z: Buu's Fury (GBA); carved natively by LogMMO",
+        "encoding": "UTF-16LE in the ROM; control codes below 0x20 (except newline) shown as {0xNN}",
+        "string_table": string_table,
+        "shop_text": shop_text,
+    });
+    if let Ok(bytes) = serde_json::to_vec(&manifest) {
+        out.push(VirtualFile {
+            rel_path: "text/strings.json".to_string(),
+            bytes,
+        });
+    }
+}
+
+fn carve_sprites(
+    rom_bytes: &[u8],
+    obj_pal: &[u8],
+    out: &mut Vec<VirtualFile>,
+    on_progress: &mut dyn FnMut(f32, &str),
+) {
+    let profiles = read_profiles(rom_bytes);
+    if profiles.is_empty() {
+        return;
+    }
+    let palette = bgr555_palette(obj_pal);
+    let mut written = BTreeSet::new();
+    let mut manifest_profiles = Vec::with_capacity(profiles.len());
+    let total = profiles.len().max(1);
+
+    for (p_idx, profile) in profiles.iter().enumerate() {
+        if p_idx % 25 == 0 {
+            let frac = 0.32 + 0.38 * (p_idx as f32 / total as f32);
+            on_progress(frac, &format!("Carving sprites ({}/{total})...", p_idx + 1));
+        }
+        let mut animations = Vec::new();
+        for animation in &profile.animations {
+            let mut directions = Vec::new();
+            for row in &animation.frames {
+                let mut frames = Vec::new();
+                for frame in row {
+                    let Some(frame) = frame else {
+                        frames.push(serde_json::Value::Null);
+                        continue;
+                    };
+                    let (cache_key, file) = if frame.piece_count > 1 {
+                        ((true, frame.descriptor), format!("frames/{:08x}.png", frame.descriptor))
+                    } else {
+                        ((false, frame.resource), format!("frames/{:08x}.png", frame.resource))
+                    };
+                    if written.insert(cache_key)
+                        && let Some((_, pixels)) = read_frame(rom_bytes, frame.descriptor)
+                        && let Ok(png) = indexed_png(
+                            u32::from(frame.width),
+                            u32::from(frame.height),
+                            &pixels,
+                            &palette,
+                            true,
+                        )
+                    {
+                        out.push(VirtualFile {
+                            rel_path: format!("sprites/{file}"),
+                            bytes: png,
+                        });
+                    }
+                    let desc_hex: String = frame
+                        .descriptor_bytes
+                        .iter()
+                        .map(|b| format!("{b:02x}"))
+                        .collect();
+                    frames.push(json!({
+                        "file": file,
+                        "width": frame.width,
+                        "height": frame.height,
+                        "descriptor": format!("{:#010x}", frame.descriptor),
+                        "descriptor_bytes": desc_hex,
+                    }));
+                }
+                directions.push(serde_json::Value::Array(frames));
+            }
+            animations.push(json!({
+                "slot": animation.slot,
+                "table": format!("{:#010x}", animation.table),
+                "directions": directions,
+            }));
+        }
+        let mut entry = json!({
+            "index": profile.index,
+            "address": format!("{:#010x}", profile.address),
+            "animations": animations,
+        });
+        if let Some(remap) = &profile.palette_remap {
+            entry["palette_remap"] = json!(remap);
+        }
+        manifest_profiles.push(entry);
+    }
+
+    let manifest = json!({
+        "source": "Dragon Ball Z: Buu's Fury (GBA); carved natively by LogMMO",
+        "palette": "obj_palette.bgr555",
+        "pixel_format": "8-bit indexed PNG",
+        "profiles": manifest_profiles,
+    });
+    if let Ok(bytes) = serde_json::to_vec(&manifest) {
+        out.push(VirtualFile {
+            rel_path: "sprites/sprites.json".to_string(),
+            bytes,
+        });
+    }
+}
+
+fn carve_scripts(rom_bytes: &[u8], out: &mut Vec<VirtualFile>) {
+    const SCRIPT_TABLE: u32 = 0x0879_B704;
+    const MAX_BLOCK: u32 = 0x800;
+    const PACKAGE_WORDS: u32 = 8;
+
+    let end = ROM_BASE + u32::try_from(rom_bytes.len()).unwrap_or(0);
+    let is_rom = |value: u32| (ROM_BASE..end).contains(&value);
+    let word = |address: u32| -> Option<u32> {
+        let offset = usize::try_from(address.checked_sub(ROM_BASE)?).ok()?;
+        read_le_u32(rom_bytes, offset)
+    };
+
+    let mut packages = Vec::new();
+    while let Some(holder) = word(SCRIPT_TABLE + 4 * u32::try_from(packages.len()).unwrap_or(0)) {
+        if !is_rom(holder) {
+            break;
+        }
+        let words: Vec<u32> = (0..PACKAGE_WORDS)
+            .map_while(|index| word(holder + 4 * index))
+            .collect();
+        packages.push((holder, words));
+    }
+    if packages.is_empty() {
+        return;
+    }
+
+    let starts: BTreeSet<u32> = packages
+        .iter()
+        .flat_map(|(_, words)| words.iter().copied().filter(|v| is_rom(*v)))
+        .collect();
+
+    let mut records = Vec::with_capacity(packages.len());
+    for (id, (holder, words)) in packages.iter().enumerate() {
+        let Some(&block) = words.first().filter(|v| is_rom(**v)) else {
+            records.push(json!({"id": id, "package": format!("{holder:#010x}"), "error": "not a ROM pointer"}));
+            continue;
+        };
+        let next = starts.range(block + 1..).next().copied().unwrap_or(block + MAX_BLOCK);
+        let length = (next - block).min(MAX_BLOCK);
+        let Some(offset) = rom_offset(rom_bytes, block) else {
+            continue;
+        };
+        let Some(bytes) = rom_bytes.get(offset..offset + length as usize) else {
+            continue;
+        };
+        let Some(&kind) = bytes.get(2) else {
+            continue;
+        };
+        let header: String = bytes.get(..4).unwrap_or(bytes).iter().map(|b| format!("{b:02x}")).collect();
+        let (file, decoded) = match kind {
+            0 => {
+                let name = format!("blocks/{id:03}_bytecode.bin");
+                out.push(VirtualFile {
+                    rel_path: format!("scripts/{name}"),
+                    bytes: bytes.get(3..).unwrap_or_default().to_vec(),
+                });
+                (name, true)
+            }
+            3 => {
+                let mut units = Vec::new();
+                for pair in bytes.get(4..).unwrap_or_default().chunks_exact(2) {
+                    let u = u16::from_le_bytes([pair[0], pair[1]]);
+                    if u == 0 {
+                        break;
+                    }
+                    units.push(u);
+                }
+                let name = format!("blocks/{id:03}_text.txt");
+                out.push(VirtualFile {
+                    rel_path: format!("scripts/{name}"),
+                    bytes: String::from_utf16_lossy(&units).into_bytes(),
+                });
+                (name, true)
+            }
+            _ => {
+                let stream = rom_bytes.get(offset + 4..).unwrap_or_default();
+                match decode_packed_stream(stream, MAX_BLOCK as usize) {
+                    Ok(code) => {
+                        let name = format!("blocks/{id:03}_type{kind}_unpacked.bin");
+                        out.push(VirtualFile {
+                            rel_path: format!("scripts/{name}"),
+                            bytes: code,
+                        });
+                        (name, true)
+                    }
+                    Err(_) => {
+                        let name = format!("blocks/{id:03}_type{kind}_raw.bin");
+                        out.push(VirtualFile {
+                            rel_path: format!("scripts/{name}"),
+                            bytes: bytes.to_vec(),
+                        });
+                        (name, false)
+                    }
+                }
+            }
+        };
+        let words_hex: Vec<String> = words.iter().map(|w| format!("{w:#010x}")).collect();
+        records.push(json!({
+            "id": id,
+            "package": format!("{holder:#010x}"),
+            "words": words_hex,
+            "block": format!("{block:#010x}"),
+            "header": header,
+            "type": kind,
+            "file": file,
+            "decoded": decoded,
+        }));
+    }
+
+    let manifest = json!({
+        "source": "Dragon Ball Z: Buu's Fury (GBA); carved natively by LogMMO",
+        "table": format!("{SCRIPT_TABLE:#010x}"),
+        "count": records.len(),
+        "packages": records,
+    });
+    if let Ok(bytes) = serde_json::to_vec(&manifest) {
+        out.push(VirtualFile {
+            rel_path: "scripts/scripts.json".to_string(),
+            bytes,
+        });
+    }
 }
 
 fn carve_world_map_ground(rom_bytes: &[u8], out: &mut Vec<VirtualFile>) {

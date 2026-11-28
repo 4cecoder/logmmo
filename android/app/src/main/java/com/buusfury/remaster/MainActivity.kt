@@ -60,6 +60,12 @@ class MainActivity : ComponentActivity() {
 
         @JvmStatic
         external fun nativePackGbaRomToObb(romBytes: ByteArray, outObbPath: String): String
+
+        @JvmStatic
+        external fun nativeCarveProgress(): Float
+
+        @JvmStatic
+        external fun nativeCarveStatus(): String
     }
 
     private val viewModel: LauncherViewModel by viewModels()

@@ -25,6 +25,7 @@ object BuusNativeBridge {
     }
 
     external fun nativeInit(assetsDir: String, savePath: String): Long
+    external fun nativeLastInitError(): String
     external fun nativeStep(handle: Long, inputBits: Int, frameOut: ByteBuffer): Long
     external fun nativeTap(handle: Long, gx: Int, gy: Int): Boolean
     /** 0 = Field, 1 = Menu/SaveSelect/Pause, 2 = Cutscene/Dialogue */

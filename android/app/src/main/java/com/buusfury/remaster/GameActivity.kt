@@ -74,7 +74,42 @@ class GameActivity : ComponentActivity() {
 
         setContent {
             BuusFuryTheme {
-                GamePlayScreen()
+                if (engineHandle == 0L) {
+                    val initError = remember {
+                        runCatching { BuusNativeBridge.nativeLastInitError() }
+                            .getOrDefault("")
+                            .ifBlank { "Missing or incomplete carved game assets. Re-import your cartridge or OBB from the launcher." }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color(0xFF0A0F1E))
+                            .padding(24.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.widthIn(max = 560.dp),
+                        ) {
+                            Text(
+                                text = "LogMMO Engine Could Not Boot",
+                                color = SaiyanGold,
+                                style = MaterialTheme.typography.titleLarge,
+                            )
+                            Text(
+                                text = initError,
+                                color = Color(0xFFE2E8F0),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Button(onClick = { finish() }) {
+                                Text("Return to Launcher")
+                            }
+                        }
+                    }
+                } else {
+                    GamePlayScreen()
+                }
             }
         }
     }
