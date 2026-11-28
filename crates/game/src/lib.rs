@@ -42,5 +42,6 @@ pub mod sleep_screen;
 pub mod soundtrack;
 #[cfg(feature = "dev-tools")]
 pub mod state_trace;
+pub mod ui_theme;
 pub mod updater;
 pub mod wander;
