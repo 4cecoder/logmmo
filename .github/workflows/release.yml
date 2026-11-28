@@ -27,7 +27,6 @@ env:
 jobs:
   build-macos:
     name: Build macOS arm64 (.dmg)
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.all_platforms }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -46,7 +45,6 @@ jobs:
 
   build-windows:
     name: Build Windows x86_64 (.zip)
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.all_platforms }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -66,7 +64,6 @@ jobs:
 
   build-linux:
     name: Build Linux x86_64 (.tar.gz)
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.all_platforms }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -6,11 +6,11 @@ default-members = ["crates/formats", "crates/discord", "crates/tools", "crates/w
 resolver = "3"
 
 [workspace.package]
-version = "0.1.0-alpha.7"
+version = "0.1.0-alpha.8"
 edition = "2024"
 
 [workspace.dependencies]
-bevy = { version = "0.19", default-features = false, features = ["2d", "bevy_audio", "wav"] }
+bevy = { version = "0.20", default-features = false, features = ["2d", "bevy_audio", "wav"] }
 buus-formats = { path = "crates/formats" }
 logmmo-discord = { path = "crates/discord" }
 serde = { version = "1", features = ["derive"] }

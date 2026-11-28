@@ -16,19 +16,20 @@
   <a href="https://github.com/4cecoder/logmmo/actions/workflows/ci.yml">
     <img src="https://img.shields.io/github/actions/workflow/status/4cecoder/logmmo/ci.yml?style=for-the-badge&label=CI" alt="CI Status" />
   </a>
-  <img src="https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20Android-2563eb?style=for-the-badge" alt="Platforms" />
-  <img src="https://img.shields.io/badge/Engine-Pure%20Rust%20%2B%20Bevy-ea580c?style=for-the-badge" alt="Rust + Bevy" />
+  <img src="https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20Android%20%7C%20WASM-2563eb?style=for-the-badge" alt="Platforms" />
+  <img src="https://img.shields.io/badge/Engine-Pure%20Rust%20%2B%20Bevy%200.20-ea580c?style=for-the-badge" alt="Rust + Bevy 0.20" />
 </p>
 
 ---
 
 ## Why Play LogMMO?
 
-- **True 16:9 HD Widescreen at 60 FPS:** Native Rust + Bevy engine (not an emulator wrapper) with crisp Retina HUD assets (`assets_hd/`), metallic GBA Scouter, and live Dragon Radar.
-- **1:1 GBA Campaign Accuracy:** Decoded ROM script VM, all 23 playable techniques (Super Saiyan, SSJ3, Great Saiyaman, Fusion Dance, Kamehameha, Big Bang Attack, and more), and full Saga 1 to 9 progression.
-- **Cross-Platform Co-Op & MMO Roadmap:** Host or join co-op sessions across macOS, Windows, and Android today, with our **100s-of-Players World Hub**, **Anti-Grief Instanced Story Co-Op**, and **Spatial Proximity Voice Chat** actively in development.
-- **One-Click Auto-Updates:** LogMMO automatically checks GitHub Releases (`latest.json`) on startup and notifies you in-game when a new build drops (`F10` to update).
-- **In-Game Bug Reporter (`F2`):** Press `F2` anytime to snap a screenshot + live telemetry straight to our Bug Hub so fixes ship fast.
+- **True 16:9 HD Widescreen at 60 FPS (Bevy 0.20):** Native Rust + Bevy 0.20 engine (zero emulator wrapper) with crisp Retina HUD assets, 2.5D Earth World Map flight, metallic GBA Scouter, and live Dragon Radar.
+- **100% On-Device Pure-Rust GBA Cartridge Carver:** Pick your legally dumped US `.gba` cartridge directly inside the Android, macOS, Windows, Linux, or WebAssembly app and LogMMO carves all ~14,094 maps, sprites, fonts, scripts, portraits, VFX, and audio natively in under 5 seconds with live stage-by-stage progress.
+- **Cross-Platform Co-Op & Server Autofind:** Play LAN / Wi-Fi / Tailnet Co-Op right from `Pause -> Options -> CO-OP`, or autofind public rooms and private 6-character join codes at [4cecoder.github.io/logmmo/coop/](https://4cecoder.github.io/logmmo/coop/).
+- **Discord OAuth2, Cloud Save Sync & Scouter Leaderboard:** Sign in with Discord to sync your 8 KB `save.eep` across macOS, Android, and Web via our hardened SpacetimeDB backend, earn Scouter Power Level ranks (`Earthling` -> `God of Destruction`), and unlock badges at [/profile/](https://4cecoder.github.io/logmmo/profile/).
+- **Silent & Manual Auto-Updates (`LMD1` Delta + SHA-256):** Automatic background checks on startup + one-tap `AUTO UPDATE` inside `Pause -> Options -> SYSTEM` (or `F10` on desktop).
+- **In-Game Bug Reporter (`F2` / Android `BUG` Pill):** Snap a screenshot + live telemetry straight to the Bug Hub so fixes ship fast.
 
 ---
 
@@ -43,14 +44,11 @@
 
 ### Bring Your Own ROM (BYOR)
 
-LogMMO ships **zero copyrighted ROM files or Nintendo/Bandai Namco assets**. You supply your own legally dumped US GBA ROM (`DBZBUUSFURY\0BG3E`, SHA-1 `f1c4b07554d2a3b1ad2f325307051e775ce68087`) once:
+LogMMO ships **zero copyrighted ROM files or Nintendo/Bandai Namco assets**. Just pick your legally dumped US GBA ROM (`DBZBUUSFURY\0BG3E`, SHA-1 `f1c4b07554d2a3b1ad2f325307051e775ce68087`) inside the launcher on **Android, macOS, Windows, Linux, or Web** — our pure-Rust carver extracts and verifies all ~14,094 assets natively on-device in seconds.
 
 ```bash
-# Extract your legally owned ROM locally into ./assets
-cargo run --release -p buus-tools -- extract /path/to/dbz.gba ./assets
-
-# Launch LogMMO
-cargo run --release -p buus-fury-pc --bin buus-fury-pc -- --assets ./assets
+# Or launch from source on desktop (auto-opens the BYOR cartridge picker on first run)
+cargo run --release -p buus-fury-pc --bin buus-fury-pc
 ```
 
 ---
@@ -87,17 +85,18 @@ buus-fury-pc --assets ./assets --join <HOST_IP>:7777 --name Vegeta
 
 ## Roadmap
 
-- [x] **v0.1.0-alpha.1:** Native 16:9 HD engine, 1:1 ROM bytecode VM, all 23 techniques, macOS/Windows/Android CI builds, and GitHub Releases auto-updater.
-- [ ] **v0.1.0-alpha.2:** Retina Nano Banana HUD & Scouter overlay, `egui` Dev Studio + headless `libmgba` oracle, and 159-case E2E parity verification.
-- [ ] **v0.2.0-alpha.1:** LogMMO Online Alpha: Discord/GitHub OAuth2 accounts, 100s-of-players sharded World Hub, Host-Authoritative Anti-Grief Co-Op Story, server-authoritative anti-cheat, and LiveKit spatial proximity voice chat.
+- [x] **v0.1.0-alpha.1 to alpha.6:** Native 16:9 HD engine, 1:1 ROM bytecode VM, 2.5D World Map flight, all 23 techniques, Retina HUD, landscape Android bug reporter, consolidated Pause -> Options, LAN Co-Op, and SHA-256 auto-updater.
+- [x] **v0.1.0-alpha.7 to alpha.8:** **Bevy 0.20.1**, 100% pure-Rust universal GBA ROM carver (~14,094 assets carved natively on Android/macOS/Windows/Linux/WASM with live progress), hardened SpacetimeDB Discord OAuth2 + Cloud Save Sync + Scouter Power Level Leaderboard + Co-Op Server Autofind.
+- [ ] **v0.2.0-alpha.1:** 100s-of-players sharded World Hub, Host-Authoritative Anti-Grief Co-Op Story, and LiveKit spatial proximity voice chat.
 
 ---
 
 ## Architecture
 
-- `crates/formats/`: Pure-Rust GBA ROM format parsers, 1:1 bytecode script VM, techniques, story state, audio synth, and collision math.
-- `crates/game/`: Bevy 16:9 HD client, hybrid metallic HUD, Scouter/Dragon Radar, co-op netcode, in-game `F2` Bug Reporter, and GitHub Releases auto-updater.
-- `crates/tools/`: Deterministic BYOR ROM asset extractor and inspection utilities.
+- `crates/formats/`: Pure-Rust GBA ROM universal carver (`carver*.rs`), 1:1 bytecode script VM, techniques, 2.5D World Map, story state, S3M audio synth, and collision math.
+- `crates/game/`: Bevy 0.20 16:9 HD client, hybrid metallic HUD, Scouter/Dragon Radar, LAN/online co-op netcode, in-game `F2` Bug Reporter, and `LMD1` delta + GitHub Releases auto-updater.
+- `crates/android-jni/` & `android/`: Jetpack Compose + Material 3 Android launcher, live JNI cartridge carver progress, custom touch controls, and landscape bug reporter.
+- `server/logmmo-stdb/`: Hardened SpacetimeDB 2.x Rust module for server-side Discord OAuth2 verification, private cross-device cloud saves, public/private co-op rooms, and Scouter Power Level gamification.
 - `crates/android-jni/` + `android/`: Native `arm64-v8a` JNI bridge + Jetpack Compose Android launcher and touch controls.
 - `services/bug-hub/`: Bun + SQLite Central Bug Hub with auto-deduplication and Discord webhook sync.
 - `branding/` & `assets_hd/`: 100% original app icons, Discord banner, and Retina HUD artwork.
