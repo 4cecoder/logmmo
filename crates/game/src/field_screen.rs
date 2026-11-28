@@ -116,8 +116,8 @@ use buus_formats::story_plan::Context as StoryContext;
 use buus_formats::supplies::SupplyTable;
 use buus_formats::technique_doors::{TechniqueDoor, load_technique_doors};
 use buus_formats::techniques::{
-    AttackKind, AttackState, AttackStep, Controller, TechniqueTable, TransformKind,
-    TransformationState,
+    AttackKind, AttackState, AttackStep, Controller, TechniqueTable, TransformAnimStep,
+    TransformEvent, TransformKind, TransformPhase, TransformationState,
 };
 use buus_formats::transitions::{self, PlayerSample, TriggerTable, TriggerWalkState};
 use buus_formats::zone_triggers::{self, ZoneTable};
@@ -219,6 +219,12 @@ const KAMEHAMEHA_CHARGE_SLOT: usize = 18;
 const INSTANT_TRANSMISSION_SLOT: usize = 19;
 /// Visually verified in `goku_ki_slots.png`: slot 12 is Goku's both-hands-raised chest item celebration pose.
 const PICKUP_CELEBRATE_SLOT: usize = 12;
+/// Exact GBA ROM Super Saiyan power-up / scream stance slot (`0x0801A54C: sub_800ECDA(player, 10)`).
+const TRANSFORM_SLOT: usize = 10;
+/// Exact GBA ROM Super Saiyan revert / power-down animation slot (slot 11 on SSJ profiles).
+const REVERT_SLOT: usize = 11;
+/// Power-up transformation aura burst SFX bank entry (`sfx_045.wav`).
+const TRANSFORM_SFX: usize = 45;
 /// Minimum pixel separation between active enemies so chasing enemies fan out instead of clumping.
 const MIN_ENEMY_SEPARATION: i32 = 14;
 /// Decompile-confirmed GBA melee swing whoosh bank entries (`0x083192A8 + 600 + 12 * draw`).
@@ -2042,6 +2048,31 @@ impl FieldScene {
                 usize::from(((256u16.saturating_sub(sequence.brightness())) / 40).min(3)),
             ),
             None if self.supply_pickup.is_some() => (PICKUP_CELEBRATE_SLOT, 0),
+            None if matches!(self.transformation.phase(), TransformPhase::Charging { .. }) => {
+                let TransformPhase::Charging { frame, .. } = self.transformation.phase() else {
+                    unreachable!()
+                };
+                // Play all 11 ROM slot-10 keyframes (Base->SSJ on base profile, SSJ->SSJ3 on SSJ profile)
+                // cleanly across the 24-frame buildup right into the peak flash.
+                let idx = (usize::from(frame) * 11
+                    / usize::from(buus_formats::techniques::TRANSFORM_CHARGE_FRAMES))
+                .min(10);
+                (TRANSFORM_SLOT, idx)
+            }
+            None if matches!(
+                self.transformation.phase(),
+                TransformPhase::PeakFlash { .. } | TransformPhase::Settle { .. }
+            ) =>
+            {
+                // Target profile (SSJ or SSJ3) is now active; hold heroic power stance while flash settles.
+                (KI_CAST_SLOT, 0)
+            }
+            None if matches!(self.transformation.phase(), TransformPhase::Reverting { .. }) => {
+                let TransformPhase::Reverting { frame, .. } = self.transformation.phase() else {
+                    unreachable!()
+                };
+                (REVERT_SLOT, usize::from(frame / 4).min(3))
+            }
             None if self.bonk_frames > 0 => (
                 BONK_SLOT,
                 usize::from((RUN_BONK_FRAMES - self.bonk_frames) / 6).min(2),
@@ -2174,10 +2205,23 @@ impl FieldScene {
             self.combat
                 .regen_tick(std::slice::from_mut(&mut self.stats), 0);
         }
+        // Advance active Super Saiyan / SSJ3 / Great Saiyaman / Fusion transformation animation.
+        if let TransformAnimStep::PeakFlashEntered(_) = self.transformation.step_animation() {
+            self.pending_sfx.push(TRANSFORM_SFX);
+            self.shake_frames = self.shake_frames.max(BONK_SHAKE_FRAMES);
+        }
         // Smooth Super Saiyan / SSJ3 Ki drain & Fusion Dance countdown (auto-reverts at 0 Ki).
-        if self.transformation.is_transformed() && self.frame_count.is_multiple_of(20) {
+        if self.transformation.is_transformed()
+            && !self.transformation.is_animating()
+            && self.frame_count.is_multiple_of(20)
+        {
             let mut ki_u32 = u32::from(self.stats.ki);
-            let _ = self.transformation.tick(&mut ki_u32);
+            if matches!(
+                self.transformation.tick(&mut ki_u32),
+                TransformEvent::Reverted(_)
+            ) {
+                self.pending_sfx.push(TRANSFORM_SFX);
+            }
             self.stats.ki = ki_u32.min(u32::from(self.stats.max_ki)) as u16;
         }
         self.player_state.tick();
@@ -2198,6 +2242,7 @@ impl FieldScene {
         let input = if self.defeat.is_some()
             || self.pending_exit.is_some()
             || self.entry_fade.is_some()
+            || self.transformation.is_animating()
         {
             &still
         } else if let Some(pickup) = self.supply_pickup.as_mut() {
@@ -2286,8 +2331,8 @@ impl FieldScene {
                     }
                     Some(Started::Transform(kind)) => {
                         let ki_u32 = u32::from(self.stats.ki);
-                        if self.transformation.toggle(kind, ki_u32).is_ok() {
-                            self.pending_sfx.push(45);
+                        if self.transformation.begin_toggle(kind, ki_u32).is_ok() {
+                            self.pending_sfx.push(TRANSFORM_SFX);
                         }
                     }
                     Some(Started::SpecialAttack(attack)) => {
@@ -2340,8 +2385,8 @@ impl FieldScene {
                 };
                 if let Some(kind) = target_kind {
                     let ki_u32 = u32::from(self.stats.ki);
-                    if self.transformation.toggle(kind, ki_u32).is_ok() {
-                        self.pending_sfx.push(45);
+                    if self.transformation.begin_toggle(kind, ki_u32).is_ok() {
+                        self.pending_sfx.push(TRANSFORM_SFX);
                     }
                 }
             }
@@ -2919,6 +2964,20 @@ impl FieldScene {
                 Some(frame) => Some(frame),
                 None => self.sprites.frame(profile, IDLE_SLOT, self.direction, 0)?,
             },
+            None if slot == TRANSFORM_SLOT => match self
+                .sprites
+                .frame(profile, KAMEHAMEHA_CHARGE_SLOT, self.direction, 0)?
+            {
+                Some(frame) => Some(frame),
+                None => self
+                    .sprites
+                    .frame(profile, KI_CAST_SLOT, self.direction, 0)?
+                    .or(self.sprites.frame(profile, IDLE_SLOT, self.direction, 0)?),
+            },
+            None if slot == REVERT_SLOT => self
+                .sprites
+                .frame(profile, KI_CAST_SLOT, self.direction, 0)?
+                .or(self.sprites.frame(profile, IDLE_SLOT, self.direction, 0)?),
             None => self.sprites.frame(profile, IDLE_SLOT, self.direction, 0)?,
         };
         let player_x = self.position.x >> POSITION_SHIFT;
@@ -2993,6 +3052,21 @@ impl FieldScene {
             obj_palette,
             &self.map_layer_visible,
         );
+        // Draw the authentic GBA golden Super Saiyan Ki aura behind the player sprite.
+        if (player_x != 0 || player_y != 0)
+            && (self.transformation.is_transformed() || self.transformation.is_animating())
+        {
+            self.graphics.draw_transform_aura_behind_in_viewport(
+                &mut frame,
+                viewport,
+                self.transformation.active_form(),
+                self.transformation.phase(),
+                self.anim_tick,
+                player_x,
+                player_y,
+                camera,
+            );
+        }
         sprites.sort_by_key(|(_, y, _)| *y);
         for (x, y, sprite) in sprites {
             draw_sprite_in_viewport(
@@ -3118,40 +3192,20 @@ impl FieldScene {
                 );
             }
         }
-        // Pulsing Super Saiyan / SSJ3 / Great Saiyaman / Fusion Dance aura around the player.
-        if let Some(form) = self.transformation.active_form() {
-            let sx = player_x - camera.0 + 8;
-            let sy = player_y - camera.1 - 8;
-            let pulse = (self.anim_tick / 3).is_multiple_of(2);
-            let (outer, inner) = match form {
-                TransformKind::SuperSaiyan => (
-                    [255, 212, 48, if pulse { 96 } else { 68 }],
-                    [255, 248, 168, if pulse { 140 } else { 104 }],
-                ),
-                TransformKind::SuperSaiyan3 => (
-                    [255, 224, 64, if pulse { 120 } else { 88 }],
-                    [168, 236, 255, if pulse { 185 } else { 130 }],
-                ),
-                TransformKind::GreatSaiyaman => (
-                    [72, 224, 128, if pulse { 72 } else { 48 }],
-                    [196, 255, 216, if pulse { 104 } else { 72 }],
-                ),
-                TransformKind::FusionDance => (
-                    [255, 196, 72, if pulse { 108 } else { 76 }],
-                    [160, 244, 255, if pulse { 150 } else { 112 }],
-                ),
-            };
-            let expand = if pulse { 2 } else { 0 };
-            blend_rect_in(&mut frame, vw, vh, sx - 10 - expand, sy - 16 - expand, 20 + expand * 2, 26 + expand, outer);
-            blend_rect_in(&mut frame, vw, vh, sx - 6, sy - 14, 12, 22, inner);
-            // Rising golden Ki sparks (plus electric arcs for SSJ3)
-            let spark_y = sy - 12 - ((self.anim_tick as i32 * 2) % 14);
-            blend_rect_in(&mut frame, vw, vh, sx - 8, spark_y, 2, 4, inner);
-            blend_rect_in(&mut frame, vw, vh, sx + 6, spark_y + 3, 2, 4, inner);
-            if form == TransformKind::SuperSaiyan3 && pulse {
-                blend_rect_in(&mut frame, vw, vh, sx - 12, sy - 10, 4, 1, [196, 244, 255, 220]);
-                blend_rect_in(&mut frame, vw, vh, sx + 8, sy - 4, 4, 1, [196, 244, 255, 220]);
-            }
+        // Foreground Super Saiyan peak flash burst, rising Ki sparks, SSJ3 electric arcs, and revert flash.
+        if (player_x != 0 || player_y != 0)
+            && (self.transformation.is_transformed() || self.transformation.is_animating())
+        {
+            self.graphics.draw_transform_overlay_in_viewport(
+                &mut frame,
+                viewport,
+                self.transformation.active_form(),
+                self.transformation.phase(),
+                self.anim_tick,
+                player_x,
+                player_y,
+                camera,
+            );
         }
         // Overhead item-raise celebration icon + golden sparkles when opening a chest (`BUG-0002`).
         if let Some(pickup) = self.supply_pickup.as_ref() {
@@ -3339,11 +3393,16 @@ impl FieldScene {
     }
 
     /// The sprite profile the field draws for the leader: the leader's character profile
-    /// (`party::PlayerView`), or the fallback when the character has none.
+    /// (`party::PlayerView`) mapped through the active visual transformation form (e.g. Goku
+    /// `107` -> SSJ `109` -> SSJ3 `111`), or the fallback when the character has none.
     pub(crate) fn player_profile(&self) -> usize {
-        party::PlayerView::player_one(&self.state)
+        let base = party::PlayerView::player_one(&self.state)
             .sprite_profile(&self.state, &self.combat)
-            .unwrap_or(FALLBACK_PLAYER_PROFILE)
+            .unwrap_or(FALLBACK_PLAYER_PROFILE);
+        match self.transformation.visual_form() {
+            Some(form) => party::transformed_sprite_profile(base, form),
+            None => base,
+        }
     }
 
     /// Starts the leader's selected technique: its list entry at the cursor (`+0x15`). Only an entry
@@ -4000,18 +4059,34 @@ impl FieldScene {
 
     /// The field frame: the area, then the objects and the script actors, y-sorted with the player.
     pub(crate) fn compose(&self) -> Result<Vec<u8>, Box<dyn Error>> {
-        let (slot, frame_index) = match &self.defeat {
-            // The defeat pose is frame 0x11 of the idle slot (`FUN_0801070E`, **inferred** for the slot).
-            Some(sequence) => (IDLE_SLOT, usize::from(sequence.response().frame_index)),
-            None if self.walking => (WALK_SLOT, WALK_CYCLE[self.walk_index]),
-            None => (IDLE_SLOT, 0),
-        };
+        let (slot, frame_index) = self.current_player_pose();
         let profile = self.player_profile();
         let player = match self
             .sprites
             .frame(profile, slot, self.direction, frame_index)?
         {
             Some(frame) => Some(frame),
+            None if self.defeat.is_some() => match self
+                .sprites
+                .frame(profile, KO_FALLBACK_SLOT, self.direction, 0)?
+            {
+                Some(frame) => Some(frame),
+                None => self.sprites.frame(profile, IDLE_SLOT, self.direction, 0)?,
+            },
+            None if slot == TRANSFORM_SLOT => match self
+                .sprites
+                .frame(profile, KAMEHAMEHA_CHARGE_SLOT, self.direction, 0)?
+            {
+                Some(frame) => Some(frame),
+                None => self
+                    .sprites
+                    .frame(profile, KI_CAST_SLOT, self.direction, 0)?
+                    .or(self.sprites.frame(profile, IDLE_SLOT, self.direction, 0)?),
+            },
+            None if slot == REVERT_SLOT => self
+                .sprites
+                .frame(profile, KI_CAST_SLOT, self.direction, 0)?
+                .or(self.sprites.frame(profile, IDLE_SLOT, self.direction, 0)?),
             None => self.sprites.frame(profile, IDLE_SLOT, self.direction, 0)?,
         };
         let camera = self.camera.pixels();
@@ -4094,6 +4169,21 @@ impl FieldScene {
             obj_palette,
             &self.map_layer_visible,
         );
+        // Draw the authentic GBA golden Super Saiyan Ki aura behind the player sprite.
+        if (player_x != 0 || player_y != 0)
+            && (self.transformation.is_transformed() || self.transformation.is_animating())
+        {
+            self.graphics.draw_transform_aura_behind_in_viewport(
+                &mut frame,
+                buus_formats::field_camera::GBA_VIEWPORT,
+                self.transformation.active_form(),
+                self.transformation.phase(),
+                self.anim_tick,
+                player_x,
+                player_y,
+                camera,
+            );
+        }
         sprites.sort_by_key(|(_, y, _)| *y);
         for (x, y, sprite) in sprites {
             draw_sprite(
@@ -4105,6 +4195,20 @@ impl FieldScene {
                     y: y - camera.1,
                 },
             )?;
+        }
+        if (player_x != 0 || player_y != 0)
+            && (self.transformation.is_transformed() || self.transformation.is_animating())
+        {
+            self.graphics.draw_transform_overlay_in_viewport(
+                &mut frame,
+                buus_formats::field_camera::GBA_VIEWPORT,
+                self.transformation.active_form(),
+                self.transformation.phase(),
+                self.anim_tick,
+                player_x,
+                player_y,
+                camera,
+            );
         }
         for projectile in &self.projectiles {
             self.graphics
@@ -8600,5 +8704,78 @@ mod guard_tests {
         // Verify portrait bezel gold top-left corner at (5, 5)
         let idx = (5 * 426 + 5) * 4;
         assert_eq!(&frame[idx..idx + 4], &[224, 172, 44, 255]);
+    }
+
+    #[test]
+    fn ssj_transformation_phase_state_machine_and_profile_mapping() {
+        use buus_formats::party::transformed_sprite_profile;
+        use buus_formats::techniques::{
+            SUPER_SAIYAN_GATE_KI, TRANSFORM_CHARGE_FRAMES, TRANSFORM_PEAK_FLASH_FRAMES,
+            TRANSFORM_REVERT_SWAP_FRAME, TRANSFORM_REVERT_TOTAL_FRAMES, TRANSFORM_SETTLE_FRAMES,
+            TransformAnimStep, TransformEvent, TransformKind, TransformPhase, TransformationState,
+        };
+
+        // 1. ROM-verified Saiyan sprite profile swaps (Base -> SSJ -> SSJ3).
+        assert_eq!(transformed_sprite_profile(107, TransformKind::SuperSaiyan), 109);
+        assert_eq!(transformed_sprite_profile(107, TransformKind::SuperSaiyan3), 111);
+        assert_eq!(transformed_sprite_profile(97, TransformKind::SuperSaiyan), 103);
+        assert_eq!(transformed_sprite_profile(269, TransformKind::SuperSaiyan), 272);
+        assert_eq!(transformed_sprite_profile(113, TransformKind::SuperSaiyan), 114);
+        assert_eq!(transformed_sprite_profile(259, TransformKind::SuperSaiyan), 260);
+
+        // 2. Full phase state machine: Idle -> Charging -> PeakFlash/FormSwap -> Settle -> Active -> Revert.
+        let mut form = TransformationState::new();
+        assert_eq!(form.phase(), TransformPhase::Idle);
+        assert!(!form.is_animating());
+        assert_eq!(form.visual_form(), None);
+
+        assert_eq!(
+            form.begin_toggle(TransformKind::SuperSaiyan, SUPER_SAIYAN_GATE_KI),
+            Ok(TransformEvent::Transformed(TransformKind::SuperSaiyan))
+        );
+        assert!(form.is_animating());
+        assert_eq!(form.visual_form(), None);
+
+        for _ in 0..(TRANSFORM_CHARGE_FRAMES - 1) {
+            assert_eq!(form.step_animation(), TransformAnimStep::InProgress);
+            assert_eq!(form.visual_form(), None);
+        }
+        assert_eq!(
+            form.step_animation(),
+            TransformAnimStep::PeakFlashEntered(TransformKind::SuperSaiyan)
+        );
+        assert_eq!(form.visual_form(), Some(TransformKind::SuperSaiyan));
+
+        for _ in 0..(TRANSFORM_PEAK_FLASH_FRAMES + TRANSFORM_SETTLE_FRAMES - 1) {
+            assert_eq!(form.step_animation(), TransformAnimStep::InProgress);
+        }
+        assert_eq!(
+            form.step_animation(),
+            TransformAnimStep::Finished(TransformKind::SuperSaiyan)
+        );
+        assert_eq!(form.phase(), TransformPhase::Idle);
+        assert!(!form.is_animating());
+        assert_eq!(form.active_form(), Some(TransformKind::SuperSaiyan));
+
+        // 3. Clean manual revert back to Base form.
+        assert_eq!(
+            form.begin_toggle(TransformKind::SuperSaiyan, 0),
+            Ok(TransformEvent::Reverted(TransformKind::SuperSaiyan))
+        );
+        assert!(form.is_animating());
+        for _ in 0..TRANSFORM_REVERT_SWAP_FRAME {
+            assert_eq!(form.visual_form(), Some(TransformKind::SuperSaiyan));
+            assert_eq!(form.step_animation(), TransformAnimStep::InProgress);
+        }
+        assert_eq!(form.visual_form(), None);
+        for _ in TRANSFORM_REVERT_SWAP_FRAME..(TRANSFORM_REVERT_TOTAL_FRAMES - 1) {
+            assert_eq!(form.step_animation(), TransformAnimStep::InProgress);
+        }
+        assert_eq!(
+            form.step_animation(),
+            TransformAnimStep::RevertFinished(TransformKind::SuperSaiyan)
+        );
+        assert_eq!(form.phase(), TransformPhase::Idle);
+        assert!(!form.is_transformed());
     }
 }

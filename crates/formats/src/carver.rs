@@ -19,7 +19,7 @@ use crate::png::{bgr555_palette, indexed_png};
 use crate::resource::decode_resource;
 use crate::rom::{INTRO_PALETTE_ADDRESS, INTRO_PIXEL_BYTES, INTRO_RESOURCE_ADDRESS};
 use crate::sprite_extract::{OBJ_PALETTE, tiles_to_linear};
-use crate::techniques::TECHNIQUE_COUNT;
+use crate::techniques::{SSJ_AURA_FRAME_ADDRS, SSJ_BURST_FRAME_ADDRS, TECHNIQUE_COUNT};
 
 const ROM_BASE: u32 = 0x0800_0000;
 const DIALOGUE_POOL_TABLE: u32 = 0x087B_5B64;
@@ -400,6 +400,7 @@ pub fn carve_rom_bundle(rom_bytes: &[u8]) -> Result<Vec<VirtualFile>, ByorError>
             bytes: obj_pal.to_vec(),
         });
         carve_technique_icons(rom_bytes, obj_pal, &mut files);
+        carve_transform_aura(rom_bytes, obj_pal, &mut files);
     }
 
     carve_dialogue_pools(rom_bytes, &mut files);
@@ -497,6 +498,34 @@ fn carve_technique_icons(rom_bytes: &[u8], obj_palette: &[u8], out: &mut Vec<Vir
                     bytes: png_bytes,
                 });
             }
+        }
+    }
+}
+
+fn carve_transform_aura(rom_bytes: &[u8], obj_palette: &[u8], out: &mut Vec<VirtualFile>) {
+    let palette = bgr555_palette(obj_palette);
+    for (idx, &addr) in SSJ_AURA_FRAME_ADDRS.iter().enumerate() {
+        if let Some(raw) = rom_slice(rom_bytes, addr, 32 * 32)
+            && raw.iter().any(|&b| b != 0)
+            && let Some(linear) = tiles_to_linear(raw, 32, 32)
+            && let Ok(png_bytes) = indexed_png(32, 32, &linear, &palette, true)
+        {
+            out.push(VirtualFile {
+                rel_path: format!("sprites/transform_aura/ssj_aura_{idx}.png"),
+                bytes: png_bytes,
+            });
+        }
+    }
+    for (idx, &addr) in SSJ_BURST_FRAME_ADDRS.iter().enumerate() {
+        if let Some(raw) = rom_slice(rom_bytes, addr, 32 * 32)
+            && raw.iter().any(|&b| b != 0)
+            && let Some(linear) = tiles_to_linear(raw, 32, 32)
+            && let Ok(png_bytes) = indexed_png(32, 32, &linear, &palette, true)
+        {
+            out.push(VirtualFile {
+                rel_path: format!("sprites/transform_aura/ssj_burst_{idx}.png"),
+                bytes: png_bytes,
+            });
         }
     }
 }

@@ -15,6 +15,8 @@ pub const PROFILE_COUNT: usize = 297;
 pub const FIRST_SLOT_OFFSET: u32 = 0x54;
 pub const SLOT_COUNT: u32 = 48;
 pub const MAX_DIRECTIONS: u32 = 4;
+/// Maximum number of keyframes per animation table (slot 10 Super Saiyan transform has 11 frames).
+pub const MAX_ANIMATION_FRAMES: u32 = 16;
 pub const FRAMES_PER_DIRECTION: u32 = 4;
 pub const DESCRIPTOR_SIZE: usize = 20;
 pub const PIECE_SIZE: usize = 12;
@@ -165,7 +167,7 @@ pub fn read_frame(rom: &[u8], descriptor: u32) -> Option<(Frame, Vec<u8>)> {
 #[must_use]
 pub fn read_animation(rom: &[u8], slot: u32, table: u32) -> Option<Animation> {
     let directions = read_u32(rom, table)?;
-    if !(1..=MAX_DIRECTIONS).contains(&directions) {
+    if !(1..=MAX_ANIMATION_FRAMES).contains(&directions) {
         return None;
     }
     let mut frames = Vec::new();
@@ -239,7 +241,10 @@ pub fn tiles_to_linear(tiles: &[u8], width: usize, height: usize) -> Option<Vec<
 
 #[cfg(test)]
 mod tests {
-    use super::{FIRST_SLOT_OFFSET, ROM_BASE, read_animation, read_frame, read_profile, tiles_to_linear};
+    use super::{
+        FIRST_SLOT_OFFSET, MAX_ANIMATION_FRAMES, ROM_BASE, read_animation, read_frame,
+        read_profile, tiles_to_linear,
+    };
 
     fn put_u32(rom: &mut [u8], offset: usize, value: u32) {
         rom[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
@@ -293,6 +298,14 @@ mod tests {
         assert!(animation.frames[0][1].is_none());
         assert!(animation.frames[1][2].is_some());
         put_u32(&mut rom, 0x100, 5);
+        // The transform slot's table is keyframe-major (slot 10 has 11 rows), so counts above the
+        // 4 facing directions are valid up to [`MAX_ANIMATION_FRAMES`].
+        let animation = read_animation(&rom, 0, ROM_BASE + 0x100).expect("5 keyframe rows");
+        assert_eq!(animation.frames.len(), 5);
+        assert!(animation.frames[0][0].is_some());
+        assert!(animation.frames[1][2].is_some());
+        assert!(animation.frames[4].iter().all(Option::is_none));
+        put_u32(&mut rom, 0x100, MAX_ANIMATION_FRAMES + 1);
         assert!(read_animation(&rom, 0, ROM_BASE + 0x100).is_none());
     }
 
