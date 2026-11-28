@@ -53,6 +53,15 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        init {
+            System.loadLibrary("buus_android")
+        }
+
+        @JvmStatic
+        external fun nativePackGbaRomToObb(romBytes: ByteArray, outObbPath: String): String
+    }
+
     private val viewModel: LauncherViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -64,8 +73,19 @@ class MainActivity : ComponentActivity() {
         setContent {
             BuusFuryTheme {
                 val state by viewModel.uiState.collectAsStateWithLifecycle()
-                val pickObb = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                    if (uri != null) viewModel.importObbUri(uri)
+                val pickCartridge = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                    if (uri != null) {
+                        val shouldAutoLaunch = !state.assetsReady
+                        viewModel.importCartridgeUri(
+                            uri = uri,
+                            autoLaunchOnReady = shouldAutoLaunch,
+                            onReadyToPlay = {
+                                runOnUiThread {
+                                    startActivity(Intent(this, GameActivity::class.java))
+                                }
+                            },
+                        )
+                    }
                 }
                 val pickSave = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                     if (uri != null) viewModel.importSaveUri(uri)
@@ -73,7 +93,7 @@ class MainActivity : ComponentActivity() {
 
                 GamifiedLauncherScreen(
                     state = state,
-                    onImportObb = { pickObb.launch(arrayOf("*/*")) },
+                    onPickCartridge = { pickCartridge.launch(arrayOf("*/*")) },
                     onImportSave = { pickSave.launch(arrayOf("*/*")) },
                     onRefresh = { viewModel.refresh() },
                     onUpdate = {
@@ -96,7 +116,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun GamifiedLauncherScreen(
     state: LauncherUiState,
-    onImportObb: () -> Unit,
+    onPickCartridge: () -> Unit,
     onImportSave: () -> Unit,
     onRefresh: () -> Unit,
     onUpdate: () -> Unit,
@@ -399,17 +419,34 @@ private fun GamifiedLauncherScreen(
 
                     else -> {
                         SuperSaiyanPlayButton(
-                            label = "LOCATE GAME DATA",
+                            label = "PICK GBA CARTRIDGE",
                             glowAlpha = ctaGlow,
                             shimmerPos = shimmerPos,
                             onClick = {
                                 view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                                onImportObb()
+                                onPickCartridge()
                             },
                         )
                     }
                 }
             }
+        }
+
+        // 5b. 6-year-old-proof full-screen Cartridge Setup Overlay when no verified OBB / assets exist yet
+        if (!state.checkingAssets && !state.assetsReady) {
+            CartridgeSetupOverlay(
+                state = state,
+                glowAlpha = ctaGlow,
+                shimmerPos = shimmerPos,
+                onPickCartridge = {
+                    view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    onPickCartridge()
+                },
+                onPickObb = {
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    onPickCartridge()
+                },
+            )
         }
 
         // 6. Hidden-until-needed Data & Save Management Sheet
@@ -465,13 +502,13 @@ private fun GamifiedLauncherScreen(
                         OutlinedButton(
                             onClick = {
                                 showDataSheet = false
-                                onImportObb()
+                                onPickCartridge()
                             },
                             modifier = Modifier.weight(1f),
                         ) {
                             Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Import .obb")
+                            Text("Import .gba / .obb")
                         }
                         OutlinedButton(
                             onClick = {
@@ -506,11 +543,176 @@ private fun GamifiedLauncherScreen(
 }
 
 @Composable
+private fun CartridgeSetupOverlay(
+    state: LauncherUiState,
+    glowAlpha: Float,
+    shimmerPos: Float,
+    onPickCartridge: () -> Unit,
+    onPickObb: () -> Unit,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xD9050814))
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp, vertical = 28.dp),
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+            modifier = Modifier
+                .widthIn(max = 440.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(28.dp))
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color(0xF5111B3B), Color(0xF50A1026)),
+                    ),
+                )
+                .border(
+                    width = 1.5.dp,
+                    color = SaiyanGold.copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(28.dp),
+                )
+                .padding(horizontal = 24.dp, vertical = 28.dp),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(72.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                SaiyanGold.copy(alpha = 0.35f),
+                                Color(0xFF1A2652),
+                            ),
+                        ),
+                    )
+                    .border(1.5.dp, SaiyanGold.copy(alpha = 0.75f), CircleShape),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SportsEsports,
+                    contentDescription = null,
+                    tint = SaiyanGold,
+                    modifier = Modifier.size(36.dp),
+                )
+            }
+
+            Text(
+                text = "Insert Your Buu's Fury Cartridge",
+                color = Color.White,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Black,
+                textAlign = TextAlign.Center,
+                lineHeight = 30.sp,
+            )
+
+            Text(
+                text = "Tap below to pick your .gba file from Downloads. LogMMO will set up everything automatically on your phone.",
+                color = Color(0xFFC8D6F0),
+                fontSize = 15.sp,
+                textAlign = TextAlign.Center,
+                lineHeight = 22.sp,
+            )
+
+            state.errorText?.let { err ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0x33FF5252))
+                        .border(1.dp, Color(0x88FF6B6B), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ErrorOutline,
+                        contentDescription = null,
+                        tint = Color(0xFFFF8A80),
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Text(
+                        text = err,
+                        color = Color(0xFFFFCDD2),
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                    )
+                }
+            }
+
+            if (state.extracting) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color(0xAA080E22))
+                        .border(1.dp, SaiyanGold.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+                        .padding(horizontal = 18.dp, vertical = 18.dp),
+                ) {
+                    CircularProgressIndicator(
+                        color = SaiyanGold,
+                        trackColor = Color(0xFF1F2D5C),
+                        strokeWidth = 3.5.dp,
+                        modifier = Modifier.size(32.dp),
+                    )
+                    Text(
+                        text = state.statusText.ifBlank { "Verifying & packing cartridge..." },
+                        color = SaiyanGold,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                    )
+                    LinearProgressIndicator(
+                        progress = { state.progress.coerceIn(0.05f, 1f) },
+                        color = SaiyanGold,
+                        trackColor = Color(0xFF1F2D5C),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(4.dp)),
+                    )
+                }
+            } else {
+                Spacer(Modifier.height(4.dp))
+
+                SuperSaiyanPlayButton(
+                    label = "Pick GBA Cartridge (.gba)",
+                    glowAlpha = glowAlpha,
+                    shimmerPos = shimmerPos,
+                    onClick = onPickCartridge,
+                    icon = Icons.Rounded.FolderOpen,
+                    letterSpacing = 0.8.sp,
+                    fontSize = 16.sp,
+                )
+
+                TextButton(onClick = onPickObb) {
+                    Text(
+                        text = "Already have an .obb file?",
+                        color = KiCyan,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun SuperSaiyanPlayButton(
     label: String,
     glowAlpha: Float,
     shimmerPos: Float,
     onClick: () -> Unit,
+    icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Rounded.PlayArrow,
+    letterSpacing: androidx.compose.ui.unit.TextUnit = 2.4.sp,
+    fontSize: androidx.compose.ui.unit.TextUnit = 18.sp,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -564,18 +766,18 @@ private fun SuperSaiyanPlayButton(
             horizontalArrangement = Arrangement.Center,
         ) {
             Icon(
-                imageVector = Icons.Rounded.PlayArrow,
+                imageVector = icon,
                 contentDescription = null,
                 tint = Color(0xFF1E1300),
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(26.dp),
             )
             Spacer(Modifier.width(8.dp))
             Text(
                 text = label,
                 color = Color(0xFF1E1300),
-                fontSize = 18.sp,
+                fontSize = fontSize,
                 fontWeight = FontWeight.Black,
-                letterSpacing = 2.4.sp,
+                letterSpacing = letterSpacing,
             )
         }
     }

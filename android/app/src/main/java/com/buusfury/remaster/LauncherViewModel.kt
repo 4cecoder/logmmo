@@ -2,6 +2,7 @@ package com.buusfury.remaster
 
 import android.app.Application
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -10,6 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -18,6 +20,7 @@ import java.util.Locale
 import java.util.zip.ZipInputStream
 
 data class LauncherUiState(
+    val checkingAssets: Boolean = true,
     val obbFound: Boolean = false,
     val obbPath: String = "",
     val obbSizeMb: Int = 0,
@@ -202,6 +205,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val heroPath = if (heroFile.isFile) heroFile.absolutePath else null
             _uiState.update {
                 it.copy(
+                    checkingAssets = false,
                     obbFound = obb != null,
                     obbPath = obb?.absolutePath ?: "",
                     obbSizeMb = ((obb?.length() ?: 0L) / (1024L * 1024L)).toInt(),
@@ -212,7 +216,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     statusText = when {
                         ready -> "Ready to play"
                         obb != null -> "Powering up game assets..."
-                        else -> "Locate main.100.com.buusfury.remaster.obb to begin."
+                        else -> "Pick your Buu's Fury .gba cartridge to begin."
                     },
                     errorText = null,
                 )
@@ -223,30 +227,131 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun importObbUri(uri: Uri) {
+    private fun queryDisplayName(uri: Uri): String {
+        val ctx = getApplication<Application>()
+        ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0) {
+                    cursor.getString(idx)?.let { return it }
+                }
+            }
+        }
+        return uri.lastPathSegment ?: ""
+    }
+
+    private fun looksLikeZipFile(uri: Uri, displayName: String): Boolean {
+        if (displayName.endsWith(".obb", ignoreCase = true)) return true
+        val ctx = getApplication<Application>()
+        val header = ByteArray(4)
+        val read = ctx.contentResolver.openInputStream(uri)?.use { it.read(header) } ?: 0
+        return read == 4 &&
+            header[0] == 0x50.toByte() &&
+            header[1] == 0x4B.toByte() &&
+            header[2] == 0x03.toByte() &&
+            header[3] == 0x04.toByte()
+    }
+
+    private fun readRomBytesBounded(uri: Uri, maxBytes: Int = 32 * 1024 * 1024): ByteArray {
+        val ctx = getApplication<Application>()
+        val out = ByteArrayOutputStream(8 * 1024 * 1024)
+        val buf = ByteArray(256 * 1024)
+        ctx.contentResolver.openInputStream(uri)?.use { input ->
+            while (true) {
+                val n = input.read(buf)
+                if (n <= 0) break
+                if (out.size() + n > maxBytes) {
+                    error("That file is too large to be a GBA cartridge (expected an 8 MB .gba file).")
+                }
+                out.write(buf, 0, n)
+            }
+        } ?: error("Could not open the selected file.")
+        return out.toByteArray()
+    }
+
+    private fun verifyZipHasEntries(file: File) {
+        var entryCount = 0
+        ZipInputStream(file.inputStream().buffered(256 * 1024)).use { zis ->
+            while (zis.nextEntry != null) {
+                entryCount++
+                zis.closeEntry()
+            }
+        }
+        if (entryCount == 0) {
+            error("Selected .obb file is not a valid archive.")
+        }
+    }
+
+    fun importCartridgeUri(
+        uri: Uri,
+        autoLaunchOnReady: Boolean = false,
+        onReadyToPlay: (() -> Unit)? = null,
+    ) {
         viewModelScope.launch(Dispatchers.IO) {
             val ctx = getApplication<Application>()
+            val dest = File(ctx.filesDir, OBB_FILENAME)
+            val displayName = queryDisplayName(uri)
+            val isObb = runCatching { looksLikeZipFile(uri, displayName) }.getOrDefault(false)
+
             _uiState.update {
-                it.copy(extracting = true, progress = 0.05f, statusText = "Importing OBB archive...", errorText = null)
+                it.copy(
+                    extracting = true,
+                    progress = 0.08f,
+                    statusText = if (isObb) "Verifying & importing OBB..." else "Verifying & packing cartridge...",
+                    errorText = null,
+                )
             }
+
             runCatching {
-                val dest = File(ctx.filesDir, OBB_FILENAME)
-                val tmp = File(ctx.filesDir, "$OBB_FILENAME.part")
-                ctx.contentResolver.openInputStream(uri)?.use { input ->
-                    FileOutputStream(tmp).use { output ->
-                        input.copyTo(output, bufferSize = 256 * 1024)
+                if (isObb) {
+                    val tmp = File(ctx.filesDir, "$OBB_FILENAME.part")
+                    ctx.contentResolver.openInputStream(uri)?.use { input ->
+                        FileOutputStream(tmp).use { output ->
+                            input.copyTo(output, bufferSize = 256 * 1024)
+                        }
+                    } ?: error("Could not open selected OBB stream.")
+                    runCatching { verifyZipHasEntries(tmp) }.onFailure { err ->
+                        tmp.delete()
+                        throw err
                     }
-                } ?: error("Could not open selected OBB stream")
-                if (dest.exists()) dest.delete()
-                tmp.renameTo(dest)
+                    if (dest.exists()) dest.delete()
+                    if (!tmp.renameTo(dest)) {
+                        tmp.delete()
+                        error("Could not save OBB archive to app storage.")
+                    }
+                } else {
+                    val romBytes = readRomBytesBounded(uri)
+                    _uiState.update {
+                        it.copy(
+                            progress = 0.25f,
+                            statusText = "Verifying & packing cartridge...",
+                        )
+                    }
+                    val result = MainActivity.nativePackGbaRomToObb(romBytes, dest.absolutePath)
+                    if (!result.startsWith("OK:")) {
+                        val reason = result.removePrefix("ERR:").trim()
+                            .ifEmpty { "Could not verify your .gba cartridge file." }
+                        error(reason)
+                    }
+                }
                 extractObb(dest)
+            }.onSuccess { extractedOk ->
+                if (extractedOk && autoLaunchOnReady) {
+                    onReadyToPlay?.invoke()
+                }
             }.onFailure { err ->
                 _uiState.update {
-                    it.copy(extracting = false, errorText = "OBB import failed: ${err.message}")
+                    it.copy(
+                        extracting = false,
+                        progress = 0f,
+                        errorText = err.message ?: "Could not set up cartridge.",
+                    )
                 }
             }
         }
     }
+
+    fun importObbUri(uri: Uri) = importCartridgeUri(uri, autoLaunchOnReady = false)
 
     fun importSaveUri(uri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
@@ -263,16 +368,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private fun extractObb(obb: File) {
+    private fun extractObb(obb: File): Boolean {
         _uiState.update {
             it.copy(
                 extracting = true,
-                progress = 0.1f,
-                statusText = "Unpacking OBB assets...",
+                progress = 0.35f,
+                statusText = "Unpacking game assets...",
                 errorText = null,
             )
         }
-        runCatching {
+        return runCatching {
             val outRoot = assetsDir()
             outRoot.mkdirs()
             val totalBytes = obb.length().coerceAtLeast(1L).toFloat()
@@ -298,7 +403,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                                 writtenBytes += read
                             }
                         }
-                        val pct = (0.1f + 0.88f * (writtenBytes / totalBytes)).coerceIn(0.1f, 0.98f)
+                        val pct = (0.35f + 0.63f * (writtenBytes / totalBytes)).coerceIn(0.35f, 0.98f)
                         _uiState.update { it.copy(progress = pct) }
                     }
                     zis.closeEntry()
@@ -318,10 +423,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     statusText = "Ready to play",
                 )
             }
-        }.onFailure { err ->
+            true
+        }.getOrElse { err ->
             _uiState.update {
                 it.copy(extracting = false, errorText = "OBB extraction failed: ${err.message}")
             }
+            false
         }
     }
 }

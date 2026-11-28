@@ -38,7 +38,7 @@ use buus_fury_pc::sleep_screen::{SleepFlow, render_sleep, tick_sleep};
 use buus_fury_pc::soundtrack::{Soundtrack, TITLE_SONG, render_song};
 
 use jni::JNIEnv;
-use jni::objects::{JByteBuffer, JClass, JIntArray, JString};
+use jni::objects::{JByteArray, JByteBuffer, JClass, JIntArray, JString};
 use jni::sys::{jboolean, jbyteArray, jint, jlong};
 
 fn load_intro_rgba(assets_dir: &std::path::Path) -> Vec<u8> {
@@ -474,9 +474,116 @@ pub extern "system" fn Java_com_buusfury_remaster_BuusNativeBridge_nativeDestroy
     }
 }
 
+/// Validates a US Buu's Fury `.gba` ROM in memory, carves assets into a verified stored-ZIP
+/// Android `.obb` archive, and writes it atomically to `out_obb_path`.
+pub fn pack_gba_rom_to_obb(
+    rom_bytes: &[u8],
+    out_obb_path: &std::path::Path,
+) -> Result<String, String> {
+    let info = buus_formats::byor_extract::validate_rom_bytes(rom_bytes).map_err(|err| {
+        match err {
+            buus_formats::byor_extract::ByorError::WrongSize { actual, expected } => format!(
+                "That file is {:.1} MB, but a US Buu's Fury .gba cartridge must be {:.0} MB.",
+                actual as f64 / (1024.0 * 1024.0),
+                expected as f64 / (1024.0 * 1024.0),
+            ),
+            buus_formats::byor_extract::ByorError::UnsupportedRom { title, code } => format!(
+                "That looks like '{}' ({}), not Dragon Ball Z: Buu's Fury (US).",
+                if title.is_empty() {
+                    "an unknown ROM"
+                } else {
+                    &title
+                },
+                if code.is_empty() { "unknown" } else { &code },
+            ),
+            buus_formats::byor_extract::ByorError::Io(msg) => msg,
+        }
+    })?;
+
+    let obb_bytes = buus_formats::carver::pack_rom_obb(rom_bytes)
+        .map_err(|err| format!("Could not pack cartridge assets: {err}"))?;
+
+    buus_formats::carver::verify_stored_obb(&obb_bytes)
+        .map_err(|err| format!("Packed cartridge archive failed verification: {err}"))?;
+
+    if let Some(parent) = out_obb_path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent)
+            .map_err(|err| format!("Could not create app data folder: {err}"))?;
+    }
+
+    let tmp_path = out_obb_path.with_extension("obb.part");
+    std::fs::write(&tmp_path, &obb_bytes)
+        .map_err(|err| format!("Could not write cartridge data: {err}"))?;
+    if let Err(err) = std::fs::rename(&tmp_path, out_obb_path) {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(format!("Could not finalize cartridge data: {err}"));
+    }
+
+    Ok(info.game_title)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_buusfury_remaster_MainActivity_nativePackGbaRomToObb<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    rom_bytes: JByteArray<'local>,
+    out_obb_path: JString<'local>,
+) -> JString<'local> {
+    let response = (|| -> Result<String, String> {
+        let bytes = env
+            .convert_byte_array(&rom_bytes)
+            .map_err(|err| format!("Could not read cartridge bytes: {err}"))?;
+        let out_path = env
+            .get_string(&out_obb_path)
+            .map(|s| PathBuf::from(String::from(s)))
+            .map_err(|err| format!("Invalid output path: {err}"))?;
+        pack_gba_rom_to_obb(&bytes, &out_path)
+    })();
+
+    let text = match response {
+        Ok(title) => format!("OK:{title}"),
+        Err(msg) => format!("ERR:{msg}"),
+    };
+    env.new_string(text).unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pack_gba_rom_to_obb_validates_and_writes_verified_stored_zip() {
+        let out_path = std::env::temp_dir().join("buus_android_jni_pack_test.obb");
+        let _ = std::fs::remove_file(&out_path);
+
+        let err_small = pack_gba_rom_to_obb(&[0u8; 1024], &out_path).unwrap_err();
+        assert!(err_small.contains("8 MB"), "unexpected error: {err_small}");
+
+        let mut rom = vec![0u8; buus_formats::byor_extract::EXPECTED_ROM_LEN];
+        rom[0xA0..0xAC].copy_from_slice(b"OTHERGAME\0\0\0");
+        rom[0xAC..0xB0].copy_from_slice(b"XXXX");
+        let err_wrong = pack_gba_rom_to_obb(&rom, &out_path).unwrap_err();
+        assert!(
+            err_wrong.contains("OTHERGAME"),
+            "unexpected error: {err_wrong}"
+        );
+
+        rom[0xA0..0xAC].copy_from_slice(buus_formats::byor_extract::EXPECTED_GAME_TITLE);
+        rom[0xAC..0xB0].copy_from_slice(buus_formats::byor_extract::EXPECTED_GAME_CODE);
+        let title = pack_gba_rom_to_obb(&rom, &out_path).expect("packs valid US header ROM");
+        assert_eq!(title, "DBZBUUSFURY");
+
+        let written = std::fs::read(&out_path).expect("OBB file written");
+        let entries =
+            buus_formats::carver::verify_stored_obb(&written).expect("written OBB verifies cleanly");
+        assert!(
+            entries.iter().any(|e| e.rel_path == "byor_manifest.json"),
+            "OBB must include byor_manifest.json"
+        );
+        let _ = std::fs::remove_file(&out_path);
+    }
 
     #[test]
     fn android_engine_boots_steps_and_renders_widescreen_title_and_audio() {
