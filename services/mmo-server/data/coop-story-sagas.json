@@ -1,0 +1,240 @@
+{
+  "format": "logmmo-coop-sagas-1",
+  "game": "Dragon Ball Z: Buu's Fury",
+  "notes": "Canonical 11-saga co-op storymode registry aligned with crates/formats/data/saga-starts.json. Saga 10 uses Kami's Lookout (6, 1, 1) as its co-op staging map until the ROM stage spawn is decoded.",
+  "sagas": [
+    {
+      "saga_id": 1,
+      "name": "Other World Saga",
+      "chapter": "Chapter 1",
+      "start_area": 1,
+      "start_map": 1,
+      "start_sub": 1,
+      "recommended_level": 60,
+      "prologue_locked": true,
+      "key_bosses": [
+        "Olibu",
+        "Pikkon",
+        "Other World Tournament Challengers"
+      ],
+      "playable_fighters": [
+        "Goku"
+      ]
+    },
+    {
+      "saga_id": 2,
+      "name": "Great Saiyaman Saga",
+      "chapter": "Chapter 2",
+      "start_area": 2,
+      "start_map": 1,
+      "start_sub": 1,
+      "recommended_level": 65,
+      "prologue_locked": false,
+      "key_bosses": [
+        "Totapo & Bank Robbers",
+        "Red Shark Gang",
+        "Videl (Sparring)"
+      ],
+      "playable_fighters": [
+        "Gohan",
+        "Goku",
+        "Vegeta",
+        "Goten",
+        "Trunks"
+      ]
+    },
+    {
+      "saga_id": 3,
+      "name": "World Tournament Saga",
+      "chapter": "Chapter 3",
+      "start_area": 1,
+      "start_map": 3,
+      "start_sub": 1,
+      "recommended_level": 72,
+      "prologue_locked": false,
+      "key_bosses": [
+        "Junior Division Finals",
+        "Spopovich",
+        "Yamu"
+      ],
+      "playable_fighters": [
+        "Gohan",
+        "Goten",
+        "Trunks",
+        "Goku",
+        "Vegeta"
+      ]
+    },
+    {
+      "saga_id": 4,
+      "name": "Babidi Saga",
+      "chapter": "Chapter 4",
+      "start_area": 8,
+      "start_map": 1,
+      "start_sub": 1,
+      "recommended_level": 80,
+      "prologue_locked": false,
+      "key_bosses": [
+        "Pui Pui",
+        "Yakon",
+        "Dabura"
+      ],
+      "playable_fighters": [
+        "Goku",
+        "Gohan",
+        "Vegeta",
+        "Goten",
+        "Trunks"
+      ]
+    },
+    {
+      "saga_id": 5,
+      "name": "Majin Vegeta Saga",
+      "chapter": "Chapter 5",
+      "start_area": 8,
+      "start_map": 70,
+      "start_sub": 1,
+      "recommended_level": 88,
+      "prologue_locked": false,
+      "key_bosses": [
+        "Majin Vegeta",
+        "Majin Buu (Awakening)"
+      ],
+      "playable_fighters": [
+        "Goku",
+        "Vegeta",
+        "Gohan",
+        "Goten",
+        "Trunks"
+      ]
+    },
+    {
+      "saga_id": 6,
+      "name": "Dragon Ball Saga",
+      "chapter": "Chapter 6",
+      "start_area": 8,
+      "start_map": 1,
+      "start_sub": 1,
+      "recommended_level": 95,
+      "prologue_locked": false,
+      "key_bosses": [
+        "Babidi's Minions",
+        "Mercenary Tao",
+        "Pilaf Machine"
+      ],
+      "playable_fighters": [
+        "Goten",
+        "Trunks",
+        "Gohan",
+        "Goku",
+        "Vegeta"
+      ]
+    },
+    {
+      "saga_id": 7,
+      "name": "Majin Buu Saga",
+      "chapter": "Chapter 7",
+      "start_area": 4,
+      "start_map": 20,
+      "start_sub": 1,
+      "recommended_level": 102,
+      "prologue_locked": false,
+      "key_bosses": [
+        "Majin Buu",
+        "Babidi's Guards"
+      ],
+      "playable_fighters": [
+        "Goku",
+        "Goten",
+        "Trunks",
+        "Gohan",
+        "Vegeta"
+      ]
+    },
+    {
+      "saga_id": 8,
+      "name": "Janemba Saga",
+      "chapter": "Chapter 8",
+      "start_area": 3,
+      "start_map": 4,
+      "start_sub": 1,
+      "recommended_level": 112,
+      "prologue_locked": false,
+      "key_bosses": [
+        "Giant Janemba",
+        "Super Janemba"
+      ],
+      "playable_fighters": [
+        "Goku",
+        "Vegeta",
+        "Gohan",
+        "Goten",
+        "Trunks"
+      ]
+    },
+    {
+      "saga_id": 9,
+      "name": "Super Buu Saga",
+      "chapter": "Chapter 9",
+      "start_area": 1,
+      "start_map": 3,
+      "start_sub": 1,
+      "recommended_level": 125,
+      "prologue_locked": false,
+      "key_bosses": [
+        "Evil Buu",
+        "Super Buu (Lookout)",
+        "Super Buu (Hyperbolic Time Chamber)"
+      ],
+      "playable_fighters": [
+        "Goten",
+        "Trunks",
+        "Gohan",
+        "Goku",
+        "Vegeta"
+      ]
+    },
+    {
+      "saga_id": 10,
+      "name": "Fusion Saga",
+      "chapter": "Chapter 10",
+      "start_area": 6,
+      "start_map": 1,
+      "start_sub": 1,
+      "recommended_level": 140,
+      "prologue_locked": false,
+      "key_bosses": [
+        "Super Buu (Gotenks Absorbed)",
+        "Super Buu (Gohan Absorbed)"
+      ],
+      "playable_fighters": [
+        "Goku",
+        "Vegeta",
+        "Gohan",
+        "Goten",
+        "Trunks"
+      ]
+    },
+    {
+      "saga_id": 11,
+      "name": "Kid Buu Saga",
+      "chapter": "Chapter 11",
+      "start_area": 20,
+      "start_map": 8,
+      "start_sub": 1,
+      "recommended_level": 155,
+      "prologue_locked": false,
+      "key_bosses": [
+        "Kid Buu (Sacred World of the Kais)",
+        "Kid Buu (Final Spirit Bomb)"
+      ],
+      "playable_fighters": [
+        "Goku",
+        "Vegeta",
+        "Gohan",
+        "Goten",
+        "Trunks"
+      ]
+    }
+  ]
+}

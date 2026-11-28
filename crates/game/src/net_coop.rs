@@ -17,9 +17,193 @@ use buus_formats::coop::{
     HOST_PEER_ID, MapLocation, PeerId, PeerPresence, PlayableCharacter, decode_line, encode_line,
 };
 use buus_formats::game_state::{FLAG_BYTES, FlagSet};
+use serde::{Deserialize, Serialize};
 
 use crate::field_screen::FieldScene;
 use crate::game_text::{ALIGN_LEFT, GameText, draw_ascii_in, fill_rect_in};
+
+/// Embedded canonical 11-saga co-op storymode manifest for *Dragon Ball Z: Buu's Fury*.
+const COOP_STORY_SAGAS_JSON: &str = include_str!("../data/coop-story-sagas.json");
+
+/// Supported schema version for [`CloudSaveEnvelope`].
+pub const CLOUD_SAVE_SCHEMA_VERSION: u16 = 1;
+
+/// Maximum cloud save slot index (`0..=2`).
+pub const MAX_CLOUD_SAVE_SLOT_INDEX: u8 = 2;
+
+/// One saga entry in the co-op storymode manifest (`crates/game/data/coop-story-sagas.json`).
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct SagaCoopEntry {
+    pub saga_id: u8,
+    pub name: String,
+    pub chapter: String,
+    pub start_area: u8,
+    pub start_map: u8,
+    pub start_sub: u8,
+    pub recommended_level: u16,
+    pub prologue_locked: bool,
+    pub key_bosses: Vec<String>,
+    pub playable_fighters: Vec<PlayableCharacter>,
+}
+
+impl SagaCoopEntry {
+    /// Returns the starting [`MapLocation`] for this saga.
+    pub const fn start_location(&self) -> MapLocation {
+        MapLocation::new(self.start_area, self.start_map, self.start_sub)
+    }
+}
+
+/// Complete every-saga co-op storymode manifest loaded from `coop-story-sagas.json`.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct SagaCoopManifest {
+    pub format: String,
+    pub game: String,
+    pub notes: String,
+    pub sagas: Vec<SagaCoopEntry>,
+}
+
+impl SagaCoopManifest {
+    /// Looks up a saga entry by its 1-based saga ID (`1..=11`).
+    pub fn by_id(&self, saga_id: u8) -> Option<&SagaCoopEntry> {
+        self.sagas.iter().find(|entry| entry.saga_id == saga_id)
+    }
+}
+
+/// Loads the embedded 11-saga co-op storymode manifest.
+///
+/// # Errors
+/// Fails if the embedded JSON cannot be parsed.
+pub fn load_coop_saga_manifest() -> Result<SagaCoopManifest, serde_json::Error> {
+    serde_json::from_str(COOP_STORY_SAGAS_JSON)
+}
+
+/// Synchronized state of a shared boss encounter (compatible with both LAN co-op and SpacetimeDB).
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct SharedBossSnapshot {
+    pub area_id: u8,
+    pub map_id: u8,
+    pub boss_slot: u8,
+    pub boss_name: String,
+    pub hp: u32,
+    pub max_hp: u32,
+    pub phase: u8,
+    pub defeated: bool,
+}
+
+/// Client-side Co-Op Storymode synchronization payload shared across LAN/WebSocket co-op and
+/// SpacetimeDB `CoopRoom` / `SharedBossState` reducers.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct CoopStorySync {
+    pub room_code: String,
+    pub saga_id: u8,
+    pub host_name: String,
+    pub is_host: bool,
+    pub map: MapLocation,
+    pub shared_flags: Vec<u16>,
+    pub active_bosses: Vec<SharedBossSnapshot>,
+    pub updated_at_ms: u64,
+}
+
+impl CoopStorySync {
+    /// Merges remote story flags into this sync payload in sorted unique order and applies them
+    /// to a local [`FlagSet`].
+    pub fn apply_remote_flags(&mut self, incoming_flags: &[u16], local_flags: &mut FlagSet) {
+        let mut merged: BTreeSet<u16> = self.shared_flags.iter().copied().collect();
+        for &bit in incoming_flags {
+            merged.insert(bit);
+            let _ = local_flags.set(bit);
+        }
+        self.shared_flags = merged.into_iter().collect();
+    }
+
+    /// Encodes this story sync packet as a single newline-delimited JSON line.
+    ///
+    /// # Errors
+    /// Fails if serialization fails.
+    pub fn encode_json_line(&self) -> Result<String, serde_json::Error> {
+        let mut line = serde_json::to_string(self)?;
+        line.push('\n');
+        Ok(line)
+    }
+
+    /// Decodes a newline-delimited JSON line into a [`CoopStorySync`] packet.
+    ///
+    /// # Errors
+    /// Fails if deserialization fails.
+    pub fn decode_json_line(line: &str) -> Result<Self, serde_json::Error> {
+        serde_json::from_str(line.trim())
+    }
+}
+
+/// Client-side envelope for syncing a save slot (`0..=2`) to SpacetimeDB `CloudSaveSlot`.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct CloudSaveEnvelope {
+    pub schema_version: u16,
+    pub discord_user_id: String,
+    pub slot_index: u8,
+    pub save_blob_hex: String,
+    pub checksum_sha256: String,
+    pub character_id: u8,
+    pub level: u16,
+    pub saga_id: u8,
+    pub area_id: u8,
+    pub map_id: u8,
+    pub power_level: u32,
+    pub device_name: String,
+    pub updated_at_ms: u64,
+}
+
+impl CloudSaveEnvelope {
+    /// Validates slot range, hex blob integrity, and 64-char SHA-256 checksum before upload.
+    ///
+    /// # Errors
+    /// Returns a human-readable validation error if any invariant fails.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.schema_version != CLOUD_SAVE_SCHEMA_VERSION {
+            return Err(format!(
+                "unsupported cloud save schema version {}",
+                self.schema_version
+            ));
+        }
+        if self.discord_user_id.trim().is_empty() {
+            return Err("discord_user_id must not be empty".to_string());
+        }
+        if self.slot_index > MAX_CLOUD_SAVE_SLOT_INDEX {
+            return Err(format!(
+                "slot_index {} out of range (0..={MAX_CLOUD_SAVE_SLOT_INDEX})",
+                self.slot_index
+            ));
+        }
+        if self.save_blob_hex.is_empty()
+            || !self.save_blob_hex.len().is_multiple_of(2)
+            || !self.save_blob_hex.bytes().all(|b| b.is_ascii_hexdigit())
+        {
+            return Err("save_blob_hex must be non-empty even-length hex".to_string());
+        }
+        if self.checksum_sha256.len() != 64
+            || !self.checksum_sha256.bytes().all(|b| b.is_ascii_hexdigit())
+        {
+            return Err("checksum_sha256 must be 64 hex characters".to_string());
+        }
+        Ok(())
+    }
+
+    /// Serializes this envelope to JSON for SpacetimeDB or HTTP transport.
+    ///
+    /// # Errors
+    /// Fails if serialization fails.
+    pub fn to_json(&self) -> Result<String, serde_json::Error> {
+        serde_json::to_string(self)
+    }
+
+    /// Deserializes an envelope from JSON.
+    ///
+    /// # Errors
+    /// Fails if deserialization fails.
+    pub fn from_json(raw: &str) -> Result<Self, serde_json::Error> {
+        serde_json::from_str(raw)
+    }
+}
 
 /// Maximum buffered bytes per TCP connection before dropping a malformed peer.
 const MAX_READ_BUFFER: usize = 64 * 1024;
@@ -1016,5 +1200,91 @@ mod tests {
             .expect("claim released vegeta");
         pump(&mut [&mut host, &mut c2], 12);
         assert_eq!(c2.local_character(), Some(PlayableCharacter::Vegeta));
+    }
+
+    #[test]
+    fn coop_saga_manifest_covers_all_eleven_buus_fury_sagas() {
+        let manifest = load_coop_saga_manifest().expect("manifest parses");
+        assert_eq!(manifest.format, "logmmo-coop-sagas-1");
+        assert_eq!(manifest.sagas.len(), 11);
+        for (idx, saga) in manifest.sagas.iter().enumerate() {
+            assert_eq!(usize::from(saga.saga_id), idx + 1);
+            assert!(!saga.name.is_empty());
+            assert!(!saga.key_bosses.is_empty());
+            assert!(!saga.playable_fighters.is_empty());
+            assert!(saga.recommended_level >= 60);
+        }
+        let prologue = manifest.by_id(1).expect("saga 1 exists");
+        assert!(prologue.prologue_locked);
+        assert_eq!(prologue.start_location(), MapLocation::new(1, 1, 1));
+
+        let kid_buu = manifest.by_id(11).expect("saga 11 exists");
+        assert!(!kid_buu.prologue_locked);
+        assert_eq!(kid_buu.start_location(), MapLocation::new(20, 8, 1));
+    }
+
+    #[test]
+    fn coop_story_sync_round_trips_and_merges_flags() {
+        let mut sync = CoopStorySync {
+            room_code: "Z9K4M2".to_string(),
+            saga_id: 4,
+            host_name: "GokuHost".to_string(),
+            is_host: true,
+            map: MapLocation::new(8, 1, 1),
+            shared_flags: vec![1, 13],
+            active_bosses: vec![SharedBossSnapshot {
+                area_id: 8,
+                map_id: 1,
+                boss_slot: 0,
+                boss_name: "Dabura".to_string(),
+                hp: 1200,
+                max_hp: 2000,
+                phase: 2,
+                defeated: false,
+            }],
+            updated_at_ms: 1_700_000_000_000,
+        };
+
+        let mut flags = FlagSet::default();
+        sync.apply_remote_flags(&[54, 13, 21], &mut flags);
+        assert_eq!(sync.shared_flags, vec![1, 13, 21, 54]);
+        assert_eq!(flags.get(54), Some(true));
+        assert_eq!(flags.get(21), Some(true));
+
+        let line = sync.encode_json_line().expect("encode sync");
+        assert!(line.ends_with('\n'));
+        let decoded = CoopStorySync::decode_json_line(&line).expect("decode sync");
+        assert_eq!(decoded, sync);
+    }
+
+    #[test]
+    fn cloud_save_envelope_validates_and_round_trips() {
+        let env = CloudSaveEnvelope {
+            schema_version: CLOUD_SAVE_SCHEMA_VERSION,
+            discord_user_id: "9876543210".to_string(),
+            slot_index: 0,
+            save_blob_hex: "deadbeef".to_string(),
+            checksum_sha256: "b".repeat(64),
+            character_id: 0,
+            level: 112,
+            saga_id: 8,
+            area_id: 3,
+            map_id: 4,
+            power_level: 320_000,
+            device_name: "MacBook-Pro".to_string(),
+            updated_at_ms: 1_700_000_123_456,
+        };
+        assert_eq!(env.validate(), Ok(()));
+        let json = env.to_json().expect("serialize envelope");
+        let parsed = CloudSaveEnvelope::from_json(&json).expect("deserialize envelope");
+        assert_eq!(parsed, env);
+
+        let mut bad_slot = env.clone();
+        bad_slot.slot_index = 3;
+        assert!(bad_slot.validate().is_err());
+
+        let mut bad_hash = env;
+        bad_hash.checksum_sha256 = "short".to_string();
+        assert!(bad_hash.validate().is_err());
     }
 }
