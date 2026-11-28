@@ -23,6 +23,8 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
       - name: Build static Next.js dist (out/)
+        env:
+          NEXT_PUBLIC_STDB_GW_B64: ${{ secrets.STDB_GATEWAY_B64 }}
         run: bun run build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

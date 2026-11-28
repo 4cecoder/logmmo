@@ -20,6 +20,7 @@ import {
   startDiscordLogin,
   type DiscordAuthHandoff,
 } from "@/lib/discordAuth";
+import { getActiveStdbUrl, linkDiscordToSpacetimeDb } from "@/lib/spacetimedb";
 
 type CallbackViewState =
   | { status: "verifying" }
@@ -50,6 +51,16 @@ export default function DiscordAuthCallbackPage() {
         auth: result.auth,
         alreadyLinked: result.alreadyLinked,
       });
+      // Automatically complete server-side Discord verification against SpacetimeDB
+      if (!result.alreadyLinked && getActiveStdbUrl()) {
+        void linkDiscordToSpacetimeDb(
+          result.auth.code,
+          result.auth.codeVerifier,
+          result.auth.redirectUri
+        ).catch(() => {
+          // Non-blocking: user can still pass login to native app or retry on /profile/
+        });
+      }
     } else {
       setView({
         status: "error",
@@ -172,6 +183,13 @@ export default function DiscordAuthCallbackPage() {
                 Pass Login to App
               </a>
               <Link
+                href="/profile/"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-indigo-400/50 bg-indigo-500/15 px-5 py-2.5 text-sm font-bold text-indigo-200 transition hover:bg-indigo-500/25"
+              >
+                <ShieldCheck className="h-4 w-4" />
+                My Profile &amp; Power Level
+              </Link>
+              <Link
                 href="/play/"
                 className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-cyan-400/50 bg-cyan-400/10 px-5 py-2.5 text-sm font-bold text-cyan-200 transition hover:bg-cyan-400/20"
               >
@@ -226,6 +244,13 @@ export default function DiscordAuthCallbackPage() {
                 <RefreshCw className={`h-4 w-4 ${retrying ? "animate-spin" : ""}`} />
                 {retrying ? "Redirecting to Discord..." : "Try Discord Sign In Again"}
               </button>
+              <Link
+                href="/profile/"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-indigo-400/50 bg-indigo-500/15 px-5 py-2.5 text-sm font-bold text-indigo-200 transition hover:bg-indigo-500/25"
+              >
+                <ShieldCheck className="h-4 w-4" />
+                My Profile &amp; Power Level
+              </Link>
               <Link
                 href="/play/"
                 className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-sm font-bold text-slate-200 hover:border-cyan-400/50 hover:text-cyan-200"

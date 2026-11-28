@@ -68,7 +68,7 @@ export function Navbar() {
   const handleDiscordClick = async () => {
     setMenuOpen(false);
     if (discordLinked) {
-      router.push("/auth/callback/");
+      router.push("/profile/");
       return;
     }
     setAuthBusy(true);
