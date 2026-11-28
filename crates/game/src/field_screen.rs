@@ -3381,29 +3381,31 @@ impl FieldScene {
                 }
             }
         }
+        // Compute the player's final render coordinates once so both the fighter sprite AND
+        // Super Saiyan Ki aura / electric arcs / foreground overlays stay 100% locked together
+        // (including when hovering 18px above the 2.5D Earth surface on World Map `(0, 50, 1)`).
+        let (player_draw_x, player_draw_y) = if is_world_map && (player_x != 0 || player_y != 0) {
+            let focus_x = camera.0 + (vw as i32) / 2;
+            let focus_y = camera.1 + (vh as i32) / 2;
+            let (proj_x, proj_y) = buus_formats::field_view::world_map_project_25d(
+                player_x, player_y, focus_x, focus_y, vw, vh,
+            )
+            .map_or((player_x - camera.0, player_y - camera.1), |(x, y, _)| (x, y));
+            let bob_y = match (self.anim_tick / 10) % 4 {
+                1 => -2,
+                2 => -3,
+                3 => -2,
+                _ => -1,
+            };
+            (camera.0 + proj_x, camera.1 + proj_y - 18 + bob_y)
+        } else {
+            (player_x, player_y)
+        };
         if let Some(player) = player
             && !blink_hide
             && (player_x != 0 || player_y != 0)
         {
-            // On the 2.5D World Map, place the flying fighter hovering 18px above their projected
-            // Earth ground shadow with gentle airborne bobbing so they soar through the sky.
-            if is_world_map {
-                let focus_x = camera.0 + (vw as i32) / 2;
-                let focus_y = camera.1 + (vh as i32) / 2;
-                let (proj_x, proj_y) = buus_formats::field_view::world_map_project_25d(
-                    player_x, player_y, focus_x, focus_y, vw, vh,
-                )
-                .map_or((player_x - camera.0, player_y - camera.1), |(x, y, _)| (x, y));
-                let bob_y = match (self.anim_tick / 10) % 4 {
-                    1 => -2,
-                    2 => -3,
-                    3 => -2,
-                    _ => -1,
-                };
-                sprites.push((camera.0 + proj_x, camera.1 + proj_y - 18 + bob_y, player));
-            } else {
-                sprites.push((player_x, player_y, player));
-            }
+            sprites.push((player_draw_x, player_draw_y, player));
         }
         let layer_positions = self.map_layer_positions();
         if !is_world_map {
@@ -3429,8 +3431,8 @@ impl FieldScene {
                 self.transformation.active_form(),
                 self.transformation.phase(),
                 self.anim_tick,
-                player_x,
-                player_y,
+                player_draw_x,
+                player_draw_y,
                 camera,
             );
         }
@@ -3569,8 +3571,8 @@ impl FieldScene {
                 self.transformation.active_form(),
                 self.transformation.phase(),
                 self.anim_tick,
-                player_x,
-                player_y,
+                player_draw_x,
+                player_draw_y,
                 camera,
             );
         }
