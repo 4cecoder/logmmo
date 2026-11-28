@@ -1,0 +1,19 @@
+[workspace]
+
+[package]
+name = "logmmo-stdb"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+log = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+spacetimedb = "2.16.3"
+
+[dev-dependencies]
+spacetimedb = { version = "2.16.3", features = ["test-utils"] }
+icu_calendar = ">=2.1, <2.2"

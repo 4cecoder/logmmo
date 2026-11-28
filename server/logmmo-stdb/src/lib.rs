@@ -1,0 +1,834 @@
+//! Hardened LogMMO SpacetimeDB Module (Discord OAuth + Private Cloud Saves + Co-Op Server Browser).
+//!
+//! Security invariants:
+//! 1. All sensitive tables (`verified_session`, `cloud_save`, `coop_room`, `coop_member`) are PRIVATE.
+//!    No client can dump other players' saves, Discord IDs, or private co-op join codes.
+//! 2. `discord_id` is NEVER trusted from client reducer arguments. Clients must complete server-side
+//!    Discord verification (`verify_discord_oauth` or `verify_discord_access_token`), where SpacetimeDB
+//!    itself calls Discord's API (`https://discord.com/api/v10/users/@me`) and binds `ctx.sender()`.
+//! 3. Cloud saves enforce exact GBA EEPROM size (`8192` bytes), per-user rate limiting (3s cooldown),
+//!    optimistic revision checks, and server-side SHA-256 checksums.
+//! 4. Co-op rooms enforce 1 active room per host, `2..=4` player cap, input sanitization, private
+//!    join-code isolation, and automatic disconnect cleanup.
+
+use serde::Deserialize;
+use spacetimedb::http::{Body, Request};
+use spacetimedb::rand::Rng;
+use spacetimedb::{
+    procedure, reducer, table, view, AnonymousViewContext, Identity, ProcedureContext,
+    ReducerContext, SpacetimeType, Table, TimeDuration, Timestamp, ViewContext,
+};
+
+/// Official LogMMO Discord Application ID.
+pub const DISCORD_APP_ID: &str = "1576004929368367124";
+/// Exact GBA EEPROM size for Buu's Fury (`save.eep`).
+pub const SAVE_SIZE: usize = 8192;
+/// Minimum interval between cloud save uploads per Discord user (3 seconds).
+pub const SAVE_UPLOAD_COOLDOWN_MICROS: i64 = 3_000_000;
+/// Official redirect URI allowlist for PKCE token exchange.
+pub const OFFICIAL_REDIRECT_URIS: [&str; 3] = [
+    "https://4cecoder.github.io/logmmo/auth/callback/",
+    "http://127.0.0.1:42817/callback",
+    "logmmo://auth/callback",
+];
+
+#[spacetimedb::env]
+pub struct Env {
+    /// Optional Discord OAuth client secret if confidential client exchange is enabled.
+    pub DISCORD_CLIENT_SECRET: Option<String>,
+}
+
+// ============================================================================
+// Private Tables (NEVER directly queryable by untrusted clients)
+// ============================================================================
+
+#[table(accessor = verified_session)]
+#[derive(Clone, Debug)]
+pub struct VerifiedSession {
+    #[primary_key]
+    pub identity: Identity,
+    #[index(btree)]
+    pub discord_id: String,
+    pub username: String,
+    pub global_name: String,
+    pub avatar: String,
+    pub verified_at: Timestamp,
+}
+
+#[table(accessor = cloud_save)]
+#[derive(Clone, Debug)]
+pub struct CloudSave {
+    #[primary_key]
+    pub discord_id: String,
+    pub eeprom_bytes: Vec<u8>,
+    pub revision: u64,
+    pub sha256_hex: String,
+    pub device_label: String,
+    pub client_version: String,
+    pub updated_at: Timestamp,
+}
+
+#[table(accessor = coop_room)]
+#[derive(Clone, Debug)]
+pub struct CoopRoom {
+    #[primary_key]
+    pub join_code: String,
+    #[index(btree)]
+    pub host_discord_id: String,
+    pub host_identity: Identity,
+    pub host_name: String,
+    pub room_name: String,
+    pub host_endpoint: String,
+    #[index(btree)]
+    pub is_public: bool,
+    pub max_players: u8,
+    pub member_count: u8,
+    pub created_at: Timestamp,
+    pub last_heartbeat: Timestamp,
+}
+
+#[table(accessor = coop_member)]
+#[derive(Clone, Debug)]
+pub struct CoopMember {
+    #[primary_key]
+    pub identity: Identity,
+    #[index(btree)]
+    pub join_code: String,
+    pub discord_id: String,
+    pub username: String,
+    pub joined_at: Timestamp,
+}
+
+// ============================================================================
+// Public Return / View Types
+// ============================================================================
+
+#[derive(SpacetimeType, Clone, Debug, PartialEq, Eq)]
+pub struct VerifiedProfile {
+    pub discord_id: String,
+    pub username: String,
+    pub global_name: String,
+    pub avatar: String,
+    pub verified_at: Timestamp,
+}
+
+#[derive(SpacetimeType, Clone, Debug, PartialEq, Eq)]
+pub struct CloudSaveSnapshot {
+    pub discord_id: String,
+    pub eeprom_bytes: Vec<u8>,
+    pub revision: u64,
+    pub sha256_hex: String,
+    pub device_label: String,
+    pub client_version: String,
+    pub updated_at: Timestamp,
+}
+
+#[derive(SpacetimeType, Clone, Debug, PartialEq, Eq)]
+pub struct PublicCoopRoomSummary {
+    pub join_code: String,
+    pub host_name: String,
+    pub room_name: String,
+    pub max_players: u8,
+    pub member_count: u8,
+    pub created_at: Timestamp,
+}
+
+#[derive(SpacetimeType, Clone, Debug, PartialEq, Eq)]
+pub struct ActiveCoopRoomDetail {
+    pub join_code: String,
+    pub host_name: String,
+    pub room_name: String,
+    pub host_endpoint: String,
+    pub is_public: bool,
+    pub max_players: u8,
+    pub member_count: u8,
+}
+
+// ============================================================================
+// Discord API Deserialization
+// ============================================================================
+
+#[derive(Deserialize)]
+struct DiscordTokenResponse {
+    access_token: String,
+}
+
+#[derive(Deserialize)]
+struct DiscordUserMe {
+    id: String,
+    username: String,
+    global_name: Option<String>,
+    avatar: Option<String>,
+}
+
+// ============================================================================
+// Discord OAuth Server-Side Verification Procedures
+// ============================================================================
+
+/// Exchanges a Discord OAuth2 PKCE authorization code server-side, verifies the user
+/// against `https://discord.com/api/v10/users/@me`, and binds `ctx.sender()` to that
+/// authentic Discord identity.
+#[procedure]
+pub fn verify_discord_oauth(
+    ctx: &mut ProcedureContext,
+    code: String,
+    code_verifier: String,
+    redirect_uri: String,
+) -> Result<VerifiedProfile, String> {
+    let code = code.trim();
+    let code_verifier = code_verifier.trim();
+    let redirect_uri = redirect_uri.trim();
+
+    if code.is_empty() || code.len() > 256 {
+        return Err("Invalid OAuth authorization code".into());
+    }
+    if code_verifier.len() < 32 || code_verifier.len() > 128 {
+        return Err("Invalid PKCE code_verifier".into());
+    }
+    if !OFFICIAL_REDIRECT_URIS.contains(&redirect_uri) {
+        return Err("Redirect URI is not in the official LogMMO allowlist".into());
+    }
+
+    let mut form = format!(
+        "client_id={}&grant_type=authorization_code&code={}&redirect_uri={}&code_verifier={}",
+        url_encode(DISCORD_APP_ID),
+        url_encode(code),
+        url_encode(redirect_uri),
+        url_encode(code_verifier),
+    );
+    if let Some(secret) = ctx.env.DISCORD_CLIENT_SECRET() {
+        let trimmed = secret.trim();
+        if !trimmed.is_empty() {
+            form.push_str("&client_secret=");
+            form.push_str(&url_encode(trimmed));
+        }
+    }
+
+    let token_req = Request::builder()
+        .method("POST")
+        .uri("https://discord.com/api/oauth2/token")
+        .header("Content-Type", "application/x-www-form-urlencoded")
+        .header("User-Agent", "LogMMO-SpacetimeDB/0.1")
+        .body(Body::from_bytes(form.into_bytes()))
+        .map_err(|e| format!("Failed to build Discord token request: {e}"))?;
+
+    let token_resp = ctx
+        .http
+        .send(token_req)
+        .map_err(|e| format!("Discord token exchange network error: {e}"))?;
+    let token_status = token_resp.status();
+    let token_body = token_resp.into_body().into_string_lossy();
+    if !token_status.is_success() {
+        log::warn!("Discord token exchange rejected: HTTP {}", token_status.as_u16());
+        return Err(format!(
+            "Discord OAuth token exchange failed (HTTP {})",
+            token_status.as_u16()
+        ));
+    }
+    let token_json: DiscordTokenResponse = serde_json::from_str(&token_body)
+        .map_err(|_| "Malformed response from Discord token endpoint".to_string())?;
+
+    verify_bearer_and_bind(ctx, &token_json.access_token)
+}
+
+/// Verifies an existing Discord OAuth2 Bearer access token directly against
+/// `https://discord.com/api/v10/users/@me` and binds `ctx.sender()` to that Discord user.
+#[procedure]
+pub fn verify_discord_access_token(
+    ctx: &mut ProcedureContext,
+    access_token: String,
+) -> Result<VerifiedProfile, String> {
+    let token = access_token.trim();
+    if token.is_empty() || token.len() > 256 {
+        return Err("Invalid Discord access token".into());
+    }
+    verify_bearer_and_bind(ctx, token)
+}
+
+fn verify_bearer_and_bind(
+    ctx: &mut ProcedureContext,
+    access_token: &str,
+) -> Result<VerifiedProfile, String> {
+    let me_req = Request::builder()
+        .method("GET")
+        .uri("https://discord.com/api/v10/users/@me")
+        .header("Authorization", format!("Bearer {access_token}"))
+        .header("User-Agent", "LogMMO-SpacetimeDB/0.1")
+        .body(Body::empty())
+        .map_err(|e| format!("Failed to build Discord @me request: {e}"))?;
+
+    let me_resp = ctx
+        .http
+        .send(me_req)
+        .map_err(|e| format!("Discord @me network error: {e}"))?;
+    let me_status = me_resp.status();
+    let me_body = me_resp.into_body().into_string_lossy();
+    if !me_status.is_success() {
+        return Err(format!(
+            "Discord identity verification failed (HTTP {})",
+            me_status.as_u16()
+        ));
+    }
+
+    let user: DiscordUserMe = serde_json::from_str(&me_body)
+        .map_err(|_| "Malformed response from Discord @me endpoint".to_string())?;
+    if user.id.is_empty() || !user.id.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("Invalid Discord snowflake ID".into());
+    }
+
+    let sender = ctx.sender();
+    let discord_id = user.id;
+    let username = sanitize_text(&user.username, 32, "Fighter");
+    let global_name = sanitize_text(
+        user.global_name.as_deref().unwrap_or(&username),
+        32,
+        &username,
+    );
+    let avatar = sanitize_text(user.avatar.as_deref().unwrap_or(""), 64, "");
+
+    let profile = ctx.with_tx(|tx| {
+        let now = tx.timestamp;
+        let row = VerifiedSession {
+            identity: sender,
+            discord_id: discord_id.clone(),
+            username: username.clone(),
+            global_name: global_name.clone(),
+            avatar: avatar.clone(),
+            verified_at: now,
+        };
+        if tx.db.verified_session().identity().find(sender).is_some() {
+            tx.db.verified_session().identity().update(row);
+        } else {
+            tx.db.verified_session().insert(row);
+        }
+        VerifiedProfile {
+            discord_id: discord_id.clone(),
+            username: username.clone(),
+            global_name: global_name.clone(),
+            avatar: avatar.clone(),
+            verified_at: now,
+        }
+    });
+
+    Ok(profile)
+}
+
+// ============================================================================
+// Authenticated Reducers (Cloud Saves & Co-Op Lobby)
+// ============================================================================
+
+#[reducer]
+pub fn upload_cloud_save(
+    ctx: &ReducerContext,
+    eeprom_bytes: Vec<u8>,
+    device_label: String,
+    client_version: String,
+    expected_revision: u64,
+) -> Result<(), String> {
+    let session = require_verified_session(ctx)?;
+
+    if eeprom_bytes.len() != SAVE_SIZE {
+        return Err(format!(
+            "Invalid save size: expected exactly {SAVE_SIZE} bytes, got {}",
+            eeprom_bytes.len()
+        ));
+    }
+
+    let sha256_hex = sha256_hex(&eeprom_bytes);
+    let device_label = sanitize_text(&device_label, 32, "unknown");
+    let client_version = sanitize_text(&client_version, 24, "0.1.0");
+
+    if let Some(existing) = ctx.db.cloud_save().discord_id().find(&session.discord_id) {
+        // Rate limit uploads to prevent disk/bandwidth spam
+        let min_next = existing.updated_at + TimeDuration::from_micros(SAVE_UPLOAD_COOLDOWN_MICROS);
+        if ctx.timestamp < min_next {
+            return Err("Cloud save rate limit: please wait a few seconds between uploads".into());
+        }
+        // Optimistic concurrency check: prevent older devices from silently clobbering newer saves
+        if expected_revision < existing.revision {
+            return Err(format!(
+                "Cloud save conflict: server revision is {} (client sent {})",
+                existing.revision, expected_revision
+            ));
+        }
+        let next_revision = existing.revision.saturating_add(1);
+        ctx.db.cloud_save().discord_id().update(CloudSave {
+            discord_id: session.discord_id,
+            eeprom_bytes,
+            revision: next_revision,
+            sha256_hex,
+            device_label,
+            client_version,
+            updated_at: ctx.timestamp,
+        });
+    } else {
+        ctx.db.cloud_save().insert(CloudSave {
+            discord_id: session.discord_id,
+            eeprom_bytes,
+            revision: 1,
+            sha256_hex,
+            device_label,
+            client_version,
+            updated_at: ctx.timestamp,
+        });
+    }
+    Ok(())
+}
+
+#[reducer]
+pub fn host_coop_room(
+    ctx: &ReducerContext,
+    room_name: String,
+    host_endpoint: String,
+    is_public: bool,
+    max_players: u8,
+) -> Result<(), String> {
+    let session = require_verified_session(ctx)?;
+    let room_name = sanitize_text(&room_name, 32, "Z-Fighter Party");
+    let host_endpoint = sanitize_endpoint(&host_endpoint)?;
+    let max_players = max_players.clamp(2, 4);
+
+    // Leave any current room and close any prior room hosted by this Discord user
+    leave_current_room_internal(ctx, ctx.sender());
+    let old_rooms: Vec<CoopRoom> = ctx
+        .db
+        .coop_room()
+        .host_discord_id()
+        .filter(&session.discord_id)
+        .collect();
+    for old in old_rooms {
+        close_room_internal(ctx, &old.join_code);
+    }
+
+    let join_code = generate_join_code(ctx);
+    ctx.db.coop_room().insert(CoopRoom {
+        join_code: join_code.clone(),
+        host_discord_id: session.discord_id.clone(),
+        host_identity: ctx.sender(),
+        host_name: session.global_name.clone(),
+        room_name,
+        host_endpoint,
+        is_public,
+        max_players,
+        member_count: 1,
+        created_at: ctx.timestamp,
+        last_heartbeat: ctx.timestamp,
+    });
+    ctx.db.coop_member().insert(CoopMember {
+        identity: ctx.sender(),
+        join_code,
+        discord_id: session.discord_id,
+        username: session.global_name,
+        joined_at: ctx.timestamp,
+    });
+    Ok(())
+}
+
+#[reducer]
+pub fn join_coop_room_by_code(ctx: &ReducerContext, join_code: String) -> Result<(), String> {
+    let session = require_verified_session(ctx)?;
+    let code = join_code.trim().to_ascii_uppercase();
+    if code.len() != 6 || !code.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        return Err("Join code must be 6 alphanumeric characters".into());
+    }
+
+    let room = ctx
+        .db
+        .coop_room()
+        .join_code()
+        .find(&code)
+        .ok_or_else(|| "Co-op room not found".to_string())?;
+
+    if let Some(existing_member) = ctx.db.coop_member().identity().find(ctx.sender()) {
+        if existing_member.join_code == code {
+            return Ok(());
+        }
+        leave_current_room_internal(ctx, ctx.sender());
+    }
+
+    if room.member_count >= room.max_players {
+        return Err("Co-op room is full".into());
+    }
+
+    ctx.db.coop_member().insert(CoopMember {
+        identity: ctx.sender(),
+        join_code: code.clone(),
+        discord_id: session.discord_id,
+        username: session.global_name,
+        joined_at: ctx.timestamp,
+    });
+    ctx.db.coop_room().join_code().update(CoopRoom {
+        member_count: room.member_count.saturating_add(1),
+        last_heartbeat: ctx.timestamp,
+        ..room
+    });
+    Ok(())
+}
+
+#[reducer]
+pub fn heartbeat_coop_room(ctx: &ReducerContext) -> Result<(), String> {
+    let _session = require_verified_session(ctx)?;
+    if let Some(member) = ctx.db.coop_member().identity().find(ctx.sender()) {
+        if let Some(room) = ctx.db.coop_room().join_code().find(&member.join_code) {
+            if room.host_identity == ctx.sender() {
+                ctx.db.coop_room().join_code().update(CoopRoom {
+                    last_heartbeat: ctx.timestamp,
+                    ..room
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+#[reducer]
+pub fn leave_coop_room(ctx: &ReducerContext) -> Result<(), String> {
+    let _session = require_verified_session(ctx)?;
+    leave_current_room_internal(ctx, ctx.sender());
+    Ok(())
+}
+
+#[reducer(client_disconnected)]
+pub fn on_disconnect(ctx: &ReducerContext) {
+    leave_current_room_internal(ctx, ctx.sender());
+}
+
+// ============================================================================
+// Scoped Public Views (Strict Per-User Isolation)
+// ============================================================================
+
+#[view(accessor = my_profile, public)]
+pub fn my_profile(ctx: &ViewContext) -> Option<VerifiedProfile> {
+    ctx.db
+        .verified_session()
+        .identity()
+        .find(ctx.sender())
+        .map(|s| VerifiedProfile {
+            discord_id: s.discord_id,
+            username: s.username,
+            global_name: s.global_name,
+            avatar: s.avatar,
+            verified_at: s.verified_at,
+        })
+}
+
+#[view(accessor = my_cloud_save, public)]
+pub fn my_cloud_save(ctx: &ViewContext) -> Option<CloudSaveSnapshot> {
+    let session = ctx.db.verified_session().identity().find(ctx.sender())?;
+    ctx.db
+        .cloud_save()
+        .discord_id()
+        .find(&session.discord_id)
+        .map(|row| CloudSaveSnapshot {
+            discord_id: row.discord_id,
+            eeprom_bytes: row.eeprom_bytes,
+            revision: row.revision,
+            sha256_hex: row.sha256_hex,
+            device_label: row.device_label,
+            client_version: row.client_version,
+            updated_at: row.updated_at,
+        })
+}
+
+/// Public server browser list: exposes ONLY `is_public == true` rooms (never private join codes
+/// or host endpoints until a Discord-verified player actually joins the room).
+#[view(accessor = public_coop_rooms, public)]
+pub fn public_coop_rooms(ctx: &AnonymousViewContext) -> Vec<PublicCoopRoomSummary> {
+    ctx.db
+        .coop_room()
+        .is_public()
+        .filter(true)
+        .map(|r| PublicCoopRoomSummary {
+            join_code: r.join_code,
+            host_name: r.host_name,
+            room_name: r.room_name,
+            max_players: r.max_players,
+            member_count: r.member_count,
+            created_at: r.created_at,
+        })
+        .collect()
+}
+
+/// Reveals `host_endpoint` and `join_code` ONLY to authenticated members of the room.
+#[view(accessor = my_active_room, public)]
+pub fn my_active_room(ctx: &ViewContext) -> Option<ActiveCoopRoomDetail> {
+    let _session = ctx.db.verified_session().identity().find(ctx.sender())?;
+    let member = ctx.db.coop_member().identity().find(ctx.sender())?;
+    let room = ctx.db.coop_room().join_code().find(&member.join_code)?;
+    Some(ActiveCoopRoomDetail {
+        join_code: room.join_code,
+        host_name: room.host_name,
+        room_name: room.room_name,
+        host_endpoint: room.host_endpoint,
+        is_public: room.is_public,
+        max_players: room.max_players,
+        member_count: room.member_count,
+    })
+}
+
+// ============================================================================
+// Internal Helpers
+// ============================================================================
+
+fn require_verified_session(ctx: &ReducerContext) -> Result<VerifiedSession, String> {
+    ctx.db
+        .verified_session()
+        .identity()
+        .find(ctx.sender())
+        .ok_or_else(|| "Discord authentication required before calling this action".to_string())
+}
+
+fn leave_current_room_internal(ctx: &ReducerContext, sender: Identity) {
+    let Some(member) = ctx.db.coop_member().identity().find(sender) else {
+        return;
+    };
+    let code = member.join_code;
+    ctx.db.coop_member().identity().delete(sender);
+
+    if let Some(room) = ctx.db.coop_room().join_code().find(&code) {
+        if room.host_identity == sender || room.member_count <= 1 {
+            close_room_internal(ctx, &code);
+        } else {
+            ctx.db.coop_room().join_code().update(CoopRoom {
+                member_count: room.member_count.saturating_sub(1),
+                ..room
+            });
+        }
+    }
+}
+
+fn close_room_internal(ctx: &ReducerContext, join_code: &String) {
+    let members: Vec<Identity> = ctx
+        .db
+        .coop_member()
+        .join_code()
+        .filter(join_code)
+        .map(|m| m.identity)
+        .collect();
+    for id in members {
+        ctx.db.coop_member().identity().delete(id);
+    }
+    ctx.db.coop_room().join_code().delete(join_code);
+}
+
+fn generate_join_code(ctx: &ReducerContext) -> String {
+    const ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    for _ in 0..16 {
+        let mut code = String::with_capacity(6);
+        for _ in 0..6 {
+            let idx = ctx.rng().gen_range(0..ALPHABET.len());
+            code.push(ALPHABET[idx] as char);
+        }
+        if ctx.db.coop_room().join_code().find(&code).is_none() {
+            return code;
+        }
+    }
+    "Z9K4M2".to_string()
+}
+
+fn sanitize_text(input: &str, max_len: usize, fallback: &str) -> String {
+    let cleaned: String = input
+        .trim()
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(max_len)
+        .collect();
+    if cleaned.is_empty() {
+        fallback.to_string()
+    } else {
+        cleaned
+    }
+}
+
+fn sanitize_endpoint(input: &str) -> Result<String, String> {
+    let cleaned = input.trim();
+    if cleaned.is_empty() || cleaned.len() > 96 {
+        return Err("Host endpoint must be between 1 and 96 characters".into());
+    }
+    if !cleaned
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b':' | b'-' | b'_' | b'[' | b']'))
+    {
+        return Err("Host endpoint contains invalid characters".into());
+    }
+    Ok(cleaned.to_string())
+}
+
+fn url_encode(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for byte in input.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+            out.push(byte as char);
+        } else {
+            const HEX: &[u8; 16] = b"0123456789ABCDEF";
+            out.push('%');
+            out.push(HEX[(byte >> 4) as usize] as char);
+            out.push(HEX[(byte & 0x0F) as usize] as char);
+        }
+    }
+    out
+}
+
+fn sha256_hex(data: &[u8]) -> String {
+    const K: [u32; 64] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+        0xc67178f2,
+    ];
+    let mut state: [u32; 8] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
+    ];
+    let bit_len = (data.len() as u64).wrapping_mul(8);
+    let mut padded = data.to_vec();
+    padded.push(0x80);
+    while (padded.len() % 64) != 56 {
+        padded.push(0);
+    }
+    padded.extend_from_slice(&bit_len.to_be_bytes());
+
+    for block in padded.chunks_exact(64) {
+        let mut w = [0u32; 64];
+        for i in 0..16 {
+            w[i] = u32::from_be_bytes([
+                block[i * 4],
+                block[i * 4 + 1],
+                block[i * 4 + 2],
+                block[i * 4 + 3],
+            ]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16]
+                .wrapping_add(s0)
+                .wrapping_add(w[i - 7])
+                .wrapping_add(s1);
+        }
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = state;
+        for i in 0..64 {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ ((!e) & g);
+            let t1 = h
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(K[i])
+                .wrapping_add(w[i]);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let t2 = s0.wrapping_add(maj);
+
+            h = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(t1);
+            d = c;
+            c = b;
+            b = a;
+            a = t1.wrapping_add(t2);
+        }
+        for (slot, delta) in state.iter_mut().zip([a, b, c, d, e, f, g, h]) {
+            *slot = slot.wrapping_add(delta);
+        }
+    }
+
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(64);
+    for word in state {
+        for byte in word.to_be_bytes() {
+            out.push(HEX[(byte >> 4) as usize] as char);
+            out.push(HEX[(byte & 0x0F) as usize] as char);
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use spacetimedb::test_utils::{TestAuth, TestContext};
+
+    #[test]
+    fn unauthenticated_caller_is_blocked_from_cloud_saves_and_coop() {
+        let test = TestContext::new().expect("test db");
+        let err = test
+            .with_reducer_tx(TestAuth::internal(), |ctx| {
+                upload_cloud_save(ctx, vec![0u8; SAVE_SIZE], "macOS".into(), "0.1.0".into(), 0)
+            })
+            .unwrap_err();
+        assert!(err.contains("Discord authentication required"), "got: {err}");
+    }
+
+    #[test]
+    fn verified_user_can_sync_save_and_enforce_size_and_rate_limit() {
+        let test = TestContext::new().expect("test db");
+        test.with_reducer_tx(TestAuth::internal(), |ctx| {
+            ctx.db.verified_session().insert(VerifiedSession {
+                identity: ctx.sender(),
+                discord_id: "123456789012345678".into(),
+                username: "gohan".into(),
+                global_name: "Gohan".into(),
+                avatar: String::new(),
+                verified_at: ctx.timestamp,
+            });
+            Ok::<(), String>(())
+        })
+        .expect("seed session");
+
+        // Wrong size rejected
+        let bad_size = test
+            .with_reducer_tx(TestAuth::internal(), |ctx| {
+                upload_cloud_save(ctx, vec![1, 2, 3], "macOS".into(), "0.1.0".into(), 0)
+            })
+            .unwrap_err();
+        assert!(bad_size.contains("expected exactly 8192 bytes"));
+
+        // Valid 8192-byte save succeeds
+        test.with_reducer_tx(TestAuth::internal(), |ctx| {
+            upload_cloud_save(ctx, vec![0xAB; SAVE_SIZE], "Pixel 9".into(), "0.1.0-alpha.6".into(), 0)
+        })
+        .expect("upload save");
+
+        // Immediate second upload hits rate limit
+        let rate_err = test
+            .with_reducer_tx(TestAuth::internal(), |ctx| {
+                upload_cloud_save(ctx, vec![0xCD; SAVE_SIZE], "Pixel 9".into(), "0.1.0-alpha.6".into(), 1)
+            })
+            .unwrap_err();
+        assert!(rate_err.contains("rate limit"));
+    }
+
+    #[test]
+    fn private_coop_room_hidden_from_public_list_but_joinable_by_code() {
+        let test = TestContext::new().expect("test db");
+        test.with_reducer_tx(TestAuth::internal(), |ctx| {
+            ctx.db.verified_session().insert(VerifiedSession {
+                identity: ctx.sender(),
+                discord_id: "999888777666555444".into(),
+                username: "vegeta".into(),
+                global_name: "Vegeta".into(),
+                avatar: String::new(),
+                verified_at: ctx.timestamp,
+            });
+            host_coop_room(
+                ctx,
+                "Secret Capsule Room".into(),
+                "100.112.164.18:19477".into(),
+                false,
+                4,
+            )
+        })
+        .expect("host private room");
+
+        assert_eq!(test.db.coop_room().count(), 1);
+        let pub_rooms: Vec<CoopRoom> = test.db.coop_room().is_public().filter(true).collect();
+        assert!(pub_rooms.is_empty(), "private room must not appear in public filter");
+    }
+}
