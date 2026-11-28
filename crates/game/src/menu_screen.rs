@@ -17,13 +17,20 @@ use buus_formats::menus::{
 };
 use buus_formats::save::{OptionsRecord, write_options};
 
-use crate::game_text::{ALIGN_CENTRE, GameText, draw_text, fill_rect};
+use crate::game_text::{ALIGN_CENTRE, ALIGN_LEFT, GameText, draw_text, fill_rect, fill_rect_in};
 use crate::gameplay::GameImage;
 use crate::player_input::PlayerInput;
 use crate::save_screen::SaveStore;
 use crate::screen::Screen;
 use crate::sfx::{PlaySfx, SfxLevel};
 use crate::soundtrack::Soundtrack;
+use crate::ui_theme::{
+    ALIGN_RIGHT, BORDER_SLATE, CYAN_BRIGHT, CYAN_SOFT, DIVIDER_LINE, EMERALD_BRIGHT, EMERALD_DEEP,
+    GOLD_BRIGHT, GOLD_CREAM, GOLD_DEEP, GOLD_PRIMARY, TEXT_BODY, TEXT_MUTED, TEXT_PRIMARY,
+    VERSION_BADGE, draw_at_top_shadow, draw_footer_bar, draw_glass_card, draw_idle_row,
+    draw_in_box, draw_in_box_shadow, draw_segmented_pips, draw_selected_pill, draw_toggle_pill,
+    init_widescreen_backdrop, safe_margin_x, units_to_clean_string,
+};
 
 pub const RGBA_TEXT: [u8; 4] = [248, 248, 248, 255];
 pub const RGBA_SELECTED: [u8; 4] = [248, 216, 64, 255];
@@ -95,6 +102,10 @@ impl MenuFlow {
 
     pub fn screen(&self) -> MenuScreen {
         self.menu.screen()
+    }
+
+    pub fn selected(&self) -> usize {
+        self.menu.selected()
     }
 
     pub fn options(&self) -> OptionsRecord {
@@ -302,146 +313,520 @@ fn custom_title_backdrop() -> Option<&'static [u8]> {
         .as_deref()
 }
 
-/// Draws a smooth vertical linear gradient rectangle into `frame`.
-#[allow(clippy::too_many_arguments)]
-fn fill_vgrad_in(
-    frame: &mut [u8],
-    vw: usize,
-    vh: usize,
-    x: i32,
-    y: i32,
-    w: i32,
-    h: i32,
-    top: [u8; 3],
-    bot: [u8; 3],
-) {
-    if w <= 0 || h <= 0 {
-        return;
+/// Fallback label when a string table entry is empty (e.g. headless/unit tests).
+fn menu_item_label(text: &GameText, string_id: u16) -> String {
+    let raw = units_to_clean_string(text.string(string_id));
+    if !raw.is_empty() {
+        return raw.to_uppercase();
     }
-    let denom = (h - 1).max(1);
-    for row in 0..h {
-        let r = top[0] as i32 + (bot[0] as i32 - top[0] as i32) * row / denom;
-        let g = top[1] as i32 + (bot[1] as i32 - top[1] as i32) * row / denom;
-        let b = top[2] as i32 + (bot[2] as i32 - top[2] as i32) * row / denom;
-        crate::game_text::fill_rect_in(
-            frame,
-            vw,
-            vh,
-            x,
-            y + row,
-            w,
-            1,
-            [r.clamp(0, 255) as u8, g.clamp(0, 255) as u8, b.clamp(0, 255) as u8, 255],
-        );
+    match string_id {
+        1 => "START".to_string(),
+        2 => "OPTIONS".to_string(),
+        3 => "SINGLE PLAYER".to_string(),
+        4 => "MULTIPLAYER".to_string(),
+        16 => "SFX VOLUME".to_string(),
+        17 => "MUSIC VOLUME".to_string(),
+        18 => "TEXT SPEED".to_string(),
+        20 => "CREDITS".to_string(),
+        _ => "SELECT".to_string(),
     }
 }
 
-/// Composes the 16:9 widescreen remastered Title / Main / Options screen.
+/// Composes the 16:9 / 20:9 widescreen remastered Main Menu, Start Submenu, and Options Screen
+/// using the shared Capsule Corp / Saiyan Gold obsidian-navy glass visual language.
 pub fn compose_widescreen_menu(flow: &MenuFlow, text: &GameText, vw: usize, vh: usize) -> Vec<u8> {
-    let mut frame = if vw == 426
-        && vh == 240
-        && let Some(bg) = custom_title_backdrop()
-    {
-        bg.to_vec()
+    let mut frame = init_widescreen_backdrop(vw, vh, custom_title_backdrop());
+    let w = i32::try_from(vw).unwrap_or(426);
+
+    // Top metallic Saiyan-gold + Capsule-cyan accent rail
+    fill_rect_in(&mut frame, vw, vh, 0, 0, w, 2, GOLD_PRIMARY);
+    fill_rect_in(&mut frame, vw, vh, 0, 2, w, 1, GOLD_DEEP);
+    let accent_span = (w / 4).max(48);
+    fill_rect_in(
+        &mut frame,
+        vw,
+        vh,
+        (w - accent_span) / 2,
+        0,
+        accent_span,
+        2,
+        GOLD_BRIGHT,
+    );
+
+    if flow.menu.screen() == MenuScreen::Options {
+        compose_widescreen_options(&mut frame, flow, text, vw, vh);
     } else {
-        vec![12u8; vw * vh * 4]
-    };
+        compose_widescreen_main(&mut frame, flow, text, vw, vh);
+    }
+    frame
+}
+
+fn compose_widescreen_main(
+    frame: &mut [u8],
+    flow: &MenuFlow,
+    text: &GameText,
+    vw: usize,
+    vh: usize,
+) {
     let w = i32::try_from(vw).unwrap_or(426);
     let h = i32::try_from(vh).unwrap_or(240);
+    let margin = safe_margin_x(w);
+    let usable_w = (w - margin * 2).max(200);
 
-    // Top & bottom metallic DBZ gold gradient trim
-    crate::game_text::fill_rect_in(&mut frame, vw, vh, 0, 0, w, 2, [252, 192, 48, 255]);
-    crate::game_text::fill_rect_in(&mut frame, vw, vh, 0, 2, w, 1, [168, 88, 16, 255]);
-    crate::game_text::fill_rect_in(&mut frame, vw, vh, 0, h - 3, w, 1, [168, 88, 16, 255]);
-    crate::game_text::fill_rect_in(&mut frame, vw, vh, 0, h - 2, w, 2, [252, 192, 48, 255]);
+    // 1. Top Hero Title Emblem Glass Card
+    let ew = usable_w.min(284);
+    let eh = 52;
+    let ex = (w - ew) / 2;
+    let ey = 12;
+    draw_glass_card(frame, vw, vh, ex, ey, ew, eh, GOLD_PRIMARY, GOLD_BRIGHT);
+    // Subtle cyan specular accent strip beneath top edge
+    fill_rect_in(frame, vw, vh, ex + 14, ey + 3, ew - 28, 1, CYAN_BRIGHT);
+    draw_at_top_shadow(
+        frame,
+        vw,
+        vh,
+        &text.large,
+        "DRAGON BALL Z",
+        w / 2,
+        ey + 11,
+        ALIGN_CENTRE,
+        GOLD_BRIGHT,
+        [36, 14, 4, 255],
+    );
+    fill_rect_in(frame, vw, vh, ex + 24, ey + 30, ew - 48, 1, DIVIDER_LINE);
+    fill_rect_in(frame, vw, vh, w / 2 - 26, ey + 30, 52, 1, GOLD_PRIMARY);
+    draw_at_top_shadow(
+        frame,
+        vw,
+        vh,
+        &text.small,
+        "BUU'S FURY  |  HD REMASTER",
+        w / 2,
+        ey + 36,
+        ALIGN_CENTRE,
+        CYAN_SOFT,
+        [4, 8, 18, 255],
+    );
 
-    if flow.menu.screen() != MenuScreen::Options {
-        // Rich twilight-to-indigo gradient Title Crest with warm gold energy bars
-        let (tx, ty, tw, th) = ((w - 252) / 2, 10, 252, 42);
-        crate::game_text::fill_rect_in(&mut frame, vw, vh, tx - 1, ty - 1, tw + 2, th + 2, [244, 176, 40, 255]);
-        fill_vgrad_in(&mut frame, vw, vh, tx, ty, tw, th, [26, 36, 82], [10, 14, 34]);
-        crate::game_text::fill_rect_in(&mut frame, vw, vh, tx + 2, ty + 1, tw - 4, 1, [112, 152, 232, 255]);
-        // Drop shadow + crisp gold title
-        crate::game_text::draw_ascii_in(&mut frame, vw, vh, &text.large, "DRAGON BALL Z", w / 2 + 1, 2, ALIGN_CENTRE, [64, 24, 8, 255]);
-        crate::game_text::draw_ascii_in(&mut frame, vw, vh, &text.large, "DRAGON BALL Z", w / 2, 1, ALIGN_CENTRE, [255, 212, 56, 255]);
-        crate::game_text::draw_ascii_in(
-            &mut frame,
+    // 2. Primary Menu Glass Card
+    let items = flow.menu.text();
+    let row_h = 26;
+    let row_pitch = 33;
+    let header_h = 24;
+    let cw = usable_w.min(246);
+    let ch = (header_h + i32::try_from(items.len()).unwrap_or(2) * row_pitch + 14).min(h - 102);
+    let cx = (w - cw) / 2;
+    let cy = ey + eh + ((h - 20 - (ey + eh) - ch) / 2).max(12);
+
+    draw_glass_card(frame, vw, vh, cx, cy, cw, ch, BORDER_SLATE, CYAN_BRIGHT);
+
+    let (section_title, section_tag) = match flow.menu.screen() {
+        MenuScreen::StartMenu => ("SELECT MODE", "CAPSULE CORP"),
+        _ => ("MAIN MENU", "CAPSULE CORP"),
+    };
+    draw_in_box(
+        frame,
+        vw,
+        vh,
+        &text.small,
+        section_title,
+        cx + 12,
+        cy + 4,
+        16,
+        ALIGN_LEFT,
+        CYAN_BRIGHT,
+    );
+    draw_in_box(
+        frame,
+        vw,
+        vh,
+        &text.small,
+        section_tag,
+        cx + cw - 12,
+        cy + 4,
+        16,
+        ALIGN_RIGHT,
+        TEXT_MUTED,
+    );
+    fill_rect_in(frame, vw, vh, cx + 10, cy + 22, cw - 20, 1, DIVIDER_LINE);
+    fill_rect_in(frame, vw, vh, cx + 10, cy + 22, 34, 1, CYAN_BRIGHT);
+
+    // Menu option pills
+    let pill_x = cx + 12;
+    let pill_w = cw - 24;
+    let list_y0 = cy + 30;
+    for (idx, item) in items.iter().enumerate() {
+        let py = list_y0 + i32::try_from(idx).unwrap_or(0) * row_pitch;
+        let label = menu_item_label(text, item.string_id);
+        if item.selected {
+            draw_selected_pill(frame, vw, vh, pill_x, py, pill_w, row_h, true);
+            draw_in_box_shadow(
+                frame,
+                vw,
+                vh,
+                &text.small,
+                &label,
+                pill_x + 20,
+                py,
+                row_h,
+                ALIGN_LEFT,
+                GOLD_CREAM,
+            );
+            draw_in_box(
+                frame,
+                vw,
+                vh,
+                &text.small,
+                "ENTER",
+                pill_x + pill_w - 10,
+                py,
+                row_h,
+                ALIGN_RIGHT,
+                GOLD_BRIGHT,
+            );
+        } else {
+            draw_idle_row(frame, vw, vh, pill_x, py, pill_w, row_h);
+            draw_in_box(
+                frame,
+                vw,
+                vh,
+                &text.small,
+                &label,
+                pill_x + 20,
+                py,
+                row_h,
+                ALIGN_LEFT,
+                TEXT_BODY,
+            );
+        }
+    }
+
+    // 3. Bottom Control Hint & Version Footer Bar
+    let hint = if flow.menu.screen() == MenuScreen::StartMenu {
+        "[UP/DN] NAV  [A/ENT] PLAY  [B/ESC] BACK"
+    } else {
+        "[UP/DN] NAV  [A/ENT] SELECT  [F10] ASPECT"
+    };
+    draw_footer_bar(frame, vw, vh, &text.small, hint, VERSION_BADGE);
+}
+
+fn compose_widescreen_options(
+    frame: &mut [u8],
+    flow: &MenuFlow,
+    text: &GameText,
+    vw: usize,
+    vh: usize,
+) {
+    let w = i32::try_from(vw).unwrap_or(426);
+    let h = i32::try_from(vh).unwrap_or(240);
+    let margin = safe_margin_x(w);
+    let total_w = (w - margin * 2).min(396).max(320);
+    let x0 = (w - total_w) / 2;
+
+    // 1. Top Glass Header Card
+    let hdr_y = 10;
+    let hdr_h = 28;
+    draw_glass_card(frame, vw, vh, x0, hdr_y, total_w, hdr_h, GOLD_PRIMARY, CYAN_BRIGHT);
+    fill_rect_in(frame, vw, vh, x0 + 6, hdr_y + 6, 3, hdr_h - 12, GOLD_BRIGHT);
+    draw_in_box_shadow(
+        frame,
+        vw,
+        vh,
+        &text.large,
+        "OPTIONS",
+        x0 + 16,
+        hdr_y,
+        hdr_h,
+        ALIGN_LEFT,
+        GOLD_BRIGHT,
+    );
+    draw_toggle_pill(
+        frame,
+        vw,
+        vh,
+        &text.small,
+        x0 + total_w - 78,
+        hdr_y + 6,
+        70,
+        16,
+        true,
+        "AUTO-SAVE",
+        "AUTO-SAVE",
+    );
+
+    // 2. Structured 2-Column Settings Layout
+    let body_y = hdr_y + hdr_h + 8;
+    let body_h = (h - 24 - body_y).max(140);
+    let col_gap = 8;
+    let left_w = (total_w * 63) / 100;
+    let right_x = x0 + left_w + col_gap;
+    let right_w = total_w - left_w - col_gap;
+
+    // Left Card: Interactive Audio & Gameplay Controls
+    draw_glass_card(frame, vw, vh, x0, body_y, left_w, body_h, BORDER_SLATE, GOLD_BRIGHT);
+    draw_in_box(
+        frame,
+        vw,
+        vh,
+        &text.small,
+        "AUDIO & GAMEPLAY",
+        x0 + 10,
+        body_y + 4,
+        16,
+        ALIGN_LEFT,
+        CYAN_BRIGHT,
+    );
+    fill_rect_in(frame, vw, vh, x0 + 10, body_y + 21, left_w - 20, 1, DIVIDER_LINE);
+    fill_rect_in(frame, vw, vh, x0 + 10, body_y + 21, 40, 1, GOLD_PRIMARY);
+
+    let items = flow.menu.text();
+    let opts = flow.options();
+    let row_x = x0 + 8;
+    let row_w = left_w - 16;
+    let row_h = 26;
+    let row_pitch = 32;
+    let row_y0 = body_y + 28;
+    let pip_w = (row_w - 118).clamp(52, 92);
+    let pip_x = row_x + row_w - pip_w - 42;
+    let badge_x = row_x + row_w - 36;
+
+    for (idx, item) in items.iter().enumerate() {
+        let ry = row_y0 + i32::try_from(idx).unwrap_or(0) * row_pitch;
+        if ry + row_h > body_y + body_h - 4 {
+            break;
+        }
+        let selected = item.selected;
+        if selected {
+            draw_selected_pill(frame, vw, vh, row_x, ry, row_w, row_h, true);
+        } else {
+            draw_idle_row(frame, vw, vh, row_x, ry, row_w, row_h);
+        }
+        let label = match idx {
+            0 => "SFX VOL",
+            1 => "MUSIC",
+            2 => "TEXT SPD",
+            3 => "CREDITS",
+            _ => "OPTION",
+        };
+        draw_in_box(
+            frame,
             vw,
             vh,
             &text.small,
-            "BUU'S FURY  -  HD WIDESCREEN REMASTER",
-            w / 2,
-            21,
-            ALIGN_CENTRE,
-            [184, 224, 255, 255],
+            label,
+            row_x + 17,
+            ry,
+            row_h,
+            ALIGN_LEFT,
+            if selected { GOLD_CREAM } else { TEXT_PRIMARY },
+        );
+
+        let pip_y = ry + (row_h - 8) / 2;
+        match idx {
+            0 => {
+                let v = opts.sfx_volume.min(8);
+                draw_segmented_pips(
+                    frame,
+                    vw,
+                    vh,
+                    pip_x,
+                    pip_y,
+                    pip_w,
+                    8,
+                    8,
+                    v,
+                    EMERALD_DEEP,
+                    EMERALD_BRIGHT,
+                    selected,
+                );
+                let val_str = format!("{v}/8");
+                draw_toggle_pill(
+                    frame,
+                    vw,
+                    vh,
+                    &text.small,
+                    badge_x,
+                    ry + 5,
+                    30,
+                    16,
+                    v > 0,
+                    &val_str,
+                    "OFF",
+                );
+            }
+            1 => {
+                let v = opts.music_volume.min(8);
+                draw_segmented_pips(
+                    frame,
+                    vw,
+                    vh,
+                    pip_x,
+                    pip_y,
+                    pip_w,
+                    8,
+                    8,
+                    v,
+                    CYAN_BRIGHT,
+                    CYAN_SOFT,
+                    selected,
+                );
+                let val_str = format!("{v}/8");
+                draw_toggle_pill(
+                    frame,
+                    vw,
+                    vh,
+                    &text.small,
+                    badge_x,
+                    ry + 5,
+                    30,
+                    16,
+                    v > 0,
+                    &val_str,
+                    "OFF",
+                );
+            }
+            2 => {
+                let v = opts.option0.min(8);
+                draw_segmented_pips(
+                    frame,
+                    vw,
+                    vh,
+                    pip_x,
+                    pip_y,
+                    pip_w,
+                    8,
+                    8,
+                    v,
+                    GOLD_PRIMARY,
+                    GOLD_BRIGHT,
+                    selected,
+                );
+                let spd = match v {
+                    0..=2 => "SLOW",
+                    3..=5 => "MED",
+                    6..=7 => "FAST",
+                    _ => "MAX",
+                };
+                draw_toggle_pill(
+                    frame,
+                    vw,
+                    vh,
+                    &text.small,
+                    badge_x,
+                    ry + 5,
+                    30,
+                    16,
+                    true,
+                    spd,
+                    spd,
+                );
+            }
+            _ => {
+                draw_in_box(
+                    frame,
+                    vw,
+                    vh,
+                    &text.small,
+                    "VIEW >",
+                    row_x + row_w - 10,
+                    ry,
+                    row_h,
+                    ALIGN_RIGHT,
+                    if selected { GOLD_BRIGHT } else { TEXT_MUTED },
+                );
+            }
+        }
+    }
+
+    // Right Card: Display & System Status Summary (with Capsule Corp ON/OFF toggle pills)
+    draw_glass_card(
+        frame,
+        vw,
+        vh,
+        right_x,
+        body_y,
+        right_w,
+        body_h,
+        BORDER_SLATE,
+        CYAN_BRIGHT,
+    );
+    draw_in_box(
+        frame,
+        vw,
+        vh,
+        &text.small,
+        "DISPLAY & SYS",
+        right_x + 10,
+        body_y + 4,
+        16,
+        ALIGN_LEFT,
+        GOLD_BRIGHT,
+    );
+    fill_rect_in(
+        frame,
+        vw,
+        vh,
+        right_x + 10,
+        body_y + 21,
+        right_w - 20,
+        1,
+        DIVIDER_LINE,
+    );
+    fill_rect_in(frame, vw, vh, right_x + 10, body_y + 21, 32, 1, CYAN_BRIGHT);
+
+    let aspect_label = if w * 10 > h * 19 { "20:9" } else { "16:9" };
+    let audio_active = opts.sfx_volume > 0 || opts.music_volume > 0;
+    let sys_rows: [(&str, bool, &str, &str); 4] = [
+        ("ASPECT", true, aspect_label, "3:2"),
+        ("HUD HD", true, "ON", "OFF"),
+        ("CRT", false, "ON", "OFF"),
+        ("AUDIO", audio_active, "ON", "MUTE"),
+    ];
+    let s_x = right_x + 8;
+    let s_w = right_w - 16;
+    let pill_w_sys = 40;
+    for (idx, &(label, is_on, on_lbl, off_lbl)) in sys_rows.iter().enumerate() {
+        let ry = row_y0 + i32::try_from(idx).unwrap_or(0) * row_pitch;
+        if ry + row_h > body_y + body_h - 4 {
+            break;
+        }
+        draw_idle_row(frame, vw, vh, s_x, ry, s_w, row_h);
+        draw_in_box(
+            frame,
+            vw,
+            vh,
+            &text.small,
+            label,
+            s_x + 8,
+            ry,
+            row_h,
+            ALIGN_LEFT,
+            TEXT_BODY,
+        );
+        draw_toggle_pill(
+            frame,
+            vw,
+            vh,
+            &text.small,
+            s_x + s_w - pill_w_sys - 6,
+            ry + 5,
+            pill_w_sys,
+            16,
+            is_on,
+            on_lbl,
+            off_lbl,
         );
     }
 
-    // Sleek gradient lower menu card with glowing energy border
-    let (bx, by, bw, bh) = ((w - 216) / 2, h - 104, 216, 88);
-    crate::game_text::fill_rect_in(&mut frame, vw, vh, bx - 1, by - 1, bw + 2, bh + 2, [240, 176, 40, 255]);
-    fill_vgrad_in(&mut frame, vw, vh, bx, by, bw, bh, [22, 34, 76], [10, 15, 36]);
-    crate::game_text::fill_rect_in(&mut frame, vw, vh, bx + 2, by + 1, bw - 4, 1, [96, 136, 216, 255]);
-
-    // Highlighted gradient selection pill behind the active menu item!
-    let ox = (w - 240) / 2;
-    let oy = if flow.menu.screen() == MenuScreen::Options {
-        (h - 160) / 2
-    } else {
-        h - 178
-    };
-    let items = flow.menu.text();
-    for item in &items {
-        if item.selected {
-            let py = oy + item.y - 7;
-            let pill_x = bx + 16;
-            let pill_w = bw - 32;
-            crate::game_text::fill_rect_in(&mut frame, vw, vh, pill_x - 1, py - 1, pill_w + 2, 15, [252, 200, 56, 255]);
-            fill_vgrad_in(&mut frame, vw, vh, pill_x, py, pill_w, 13, [216, 112, 20], [148, 56, 12]);
-            // Crisp golden pointer arrow
-            for row in 0..7i32 {
-                let span = 4 - (row - 3).abs();
-                for col in 0..span {
-                    crate::game_text::put_pixel_in(&mut frame, vw, vh, pill_x + 6 + col, py + 3 + row, [255, 244, 160, 255]);
-                }
-            }
-        }
-    }
-
-    // Render menu items/bars onto a transparent 240x160 overlay and blit cleanly
-    let mut overlay = vec![0u8; buus_formats::gba::FRAME_WIDTH * buus_formats::gba::FRAME_HEIGHT * 4];
-    draw_menu_items(&mut overlay, text, &items, &flow.menu.value_rows());
-    if flow.menu.screen() == MenuScreen::Options {
-        draw_text(
-            &mut overlay,
-            &text.large,
-            text.string(OPTIONS_HEADER_STRING),
-            OPTIONS_HEADER_X,
-            OPTIONS_HEADER_Y + LARGE_TOP_SHIFT,
-            ALIGN_CENTRE,
-            RGBA_HEADER,
-        );
-    }
-    for row in 0..160usize {
-        let dy = oy + i32::try_from(row).unwrap_or(0);
-        if dy < 0 || dy >= h {
-            continue;
-        }
-        let src_row = row * 240 * 4;
-        for col in 0..240usize {
-            let si = src_row + col * 4;
-            if overlay[si + 3] == 0 {
-                continue;
-            }
-            let dx = ox + i32::try_from(col).unwrap_or(0);
-            if dx < 0 || dx >= w {
-                continue;
-            }
-            let di = (dy as usize * vw + dx as usize) * 4;
-            frame[di..di + 4].copy_from_slice(&[overlay[si], overlay[si + 1], overlay[si + 2], 255]);
-        }
-    }
-    frame
+    // 3. Bottom Control Hint & Version Footer Bar
+    draw_footer_bar(
+        frame,
+        vw,
+        vh,
+        &text.small,
+        "[UP/DN] ROW  [L/R] ADJUST  [B/ESC] BACK",
+        VERSION_BADGE,
+    );
 }
 
 pub fn render_menus(

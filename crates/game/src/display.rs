@@ -130,6 +130,7 @@ pub fn sync_non_field_image_size(
     if matches!(
         *screen,
         crate::screen::Screen::Menus
+            | crate::screen::Screen::SaveSelect
             | crate::screen::Screen::Field
             | crate::screen::Screen::Cutscene
             | crate::screen::Screen::Pause

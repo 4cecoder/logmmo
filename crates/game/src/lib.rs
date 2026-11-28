@@ -26,6 +26,7 @@ pub mod gameplay;
 #[cfg(feature = "dev-tools")]
 pub mod headless;
 pub mod hot_reload;
+pub mod launcher_byor;
 pub mod launcher_config;
 pub mod menu_screen;
 pub mod minigame_screen;
@@ -41,5 +42,6 @@ pub mod sleep_screen;
 pub mod soundtrack;
 #[cfg(feature = "dev-tools")]
 pub mod state_trace;
+pub mod ui_theme;
 pub mod updater;
 pub mod wander;

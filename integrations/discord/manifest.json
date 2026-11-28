@@ -1,0 +1,109 @@
+{
+  "application_id": "1576004929368367124",
+  "public_key": "09feefc6a96c55eb1ae328e28516638a9188350eb1dea8b5888eb4a26d133a28",
+  "guild_id": "1576004503369416734",
+  "oauth2": {
+    "authorize_url": "https://discord.com/oauth2/authorize",
+    "token_url": "https://discord.com/api/oauth2/token",
+    "pkce_method": "S256",
+    "scopes": ["identify"],
+    "redirect_uris": [
+      "https://4cecoder.github.io/logmmo/auth/callback/",
+      "http://127.0.0.1:42817/callback",
+      "logmmo://auth/callback"
+    ]
+  },
+  "rich_presence": {
+    "env_override": "LOGMMO_DISCORD_APP_ID",
+    "disable_env": "LOGMMO_DISABLE_DISCORD_RPC",
+    "large_image": "logmmo_logo",
+    "large_text": "LogMMO · Buu's Fury Remaster",
+    "buttons": [
+      {
+        "label": "Play in Browser",
+        "url": "https://4cecoder.github.io/logmmo/play/"
+      },
+      {
+        "label": "Download LogMMO",
+        "url": "https://4cecoder.github.io/logmmo/download/"
+      }
+    ]
+  },
+  "slash_commands": [
+    {
+      "name": "status",
+      "description": "Check LogMMO release version, web play status, and co-op realm health."
+    },
+    {
+      "name": "download",
+      "description": "Get official LogMMO download links for macOS, Windows, Linux, Android & Web."
+    },
+    {
+      "name": "scouter",
+      "description": "Read a Z-Fighter's estimated power level by character and level.",
+      "options": [
+        {
+          "name": "character",
+          "description": "Z-Fighter name (Goku, Gohan, Vegeta, Goten, Trunks)",
+          "type": 3,
+          "required": true
+        },
+        {
+          "name": "level",
+          "description": "Character level (1-200)",
+          "type": 4,
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "party",
+      "description": "Show how to host or join a 5-player LogMMO co-op party.",
+      "options": [
+        {
+          "name": "world",
+          "description": "Optional world/channel name (e.g. World-1)",
+          "type": 3,
+          "required": false
+        }
+      ]
+    }
+  ],
+  "server_layout": {
+    "roles": [
+      { "name": "Core Dev", "color": "0xF59E0B", "hoist": true },
+      { "name": "Alpha Playtester", "color": "0x38BDF8", "hoist": true },
+      { "name": "Z-Fighter", "color": "0x34D399", "hoist": false }
+    ],
+    "categories": [
+      {
+        "name": "WELCOME & RELEASES",
+        "channels": [
+          { "name": "welcome", "type": "text" },
+          { "name": "announcements", "type": "text" },
+          { "name": "downloads", "type": "text", "webhook": true },
+          { "name": "patch-notes", "type": "text" }
+        ]
+      },
+      {
+        "name": "PLAY & CO-OP",
+        "channels": [
+          { "name": "general", "type": "text" },
+          { "name": "co-op-lfg", "type": "text" },
+          { "name": "screenshots", "type": "text" },
+          { "name": "Other World Lobby", "type": "voice" },
+          { "name": "Tournament Ring Voice", "type": "voice" },
+          { "name": "Co-Op Squad Voice", "type": "voice" }
+        ]
+      },
+      {
+        "name": "DEV & QA",
+        "channels": [
+          { "name": "bug-reports", "type": "text", "webhook": true },
+          { "name": "feature-ideas", "type": "text" },
+          { "name": "dev-logs", "type": "text" }
+        ]
+      }
+    ]
+  }
+}

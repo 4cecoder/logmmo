@@ -37,26 +37,23 @@ use crate::screen::Screen;
 use crate::sfx::{PlaySfx, SfxLevel};
 use crate::sleep_screen::SleepFlow;
 use crate::soundtrack::Soundtrack;
+// Shared theme tokens (crate::ui_theme). Opaque variants of the translucent glass fills stay
+// local because the pause menu composes onto its own opaque background, not over the field.
+use crate::ui_theme::{
+    BORDER_SLATE as RGBA_ROW_IDLE_EDGE, CYAN_BRIGHT as RGBA_PANEL_BEVEL,
+    DIVIDER_LINE as RGBA_DIVIDER, GLASS_BG as RGBA_CARD_BG, GLASS_HEADER as RGBA_BAR_BG,
+    GOLD_BRIGHT as RGBA_CURSOR_GOLD, GOLD_BRIGHT as RGBA_GOLD_TEXT, GOLD_CREAM as RGBA_CREAM,
+    GOLD_PRIMARY as RGBA_PANEL_EDGE, TEXT_BODY as RGBA_BODY, TEXT_MUTED as RGBA_MUTED,
+};
 
 /// `text_draw` alignment flag for right-aligned text (bits 0-1 = 2).
 const ALIGN_RIGHT: u8 = 2;
 
-const RGBA_BACKGROUND: [u8; 4] = [10, 15, 34, 255];
-const RGBA_BAR_BG: [u8; 4] = [10, 14, 30, 245];
-const RGBA_CARD_BG: [u8; 4] = [14, 22, 48, 245];
-const RGBA_PANEL: [u8; 4] = [20, 32, 70, 255];
-const RGBA_PANEL_EDGE: [u8; 4] = [228, 172, 44, 255];
-const RGBA_PANEL_BEVEL: [u8; 4] = [72, 104, 172, 255];
-const RGBA_DIVIDER: [u8; 4] = [56, 82, 138, 255];
-const RGBA_ROW_IDLE_BG: [u8; 4] = [18, 28, 60, 255];
-const RGBA_ROW_IDLE_EDGE: [u8; 4] = [44, 64, 112, 255];
-const RGBA_ROW_ACTIVE_BG: [u8; 4] = [44, 70, 136, 255];
-const RGBA_CURSOR_ROW: [u8; 4] = [44, 68, 128, 255];
-const RGBA_CURSOR_GOLD: [u8; 4] = [252, 212, 56, 255];
-const RGBA_CREAM: [u8; 4] = [255, 246, 208, 255];
-const RGBA_MUTED: [u8; 4] = [148, 170, 210, 255];
-const RGBA_BODY: [u8; 4] = [232, 240, 255, 255];
-const RGBA_GOLD_TEXT: [u8; 4] = [252, 212, 64, 255];
+const RGBA_BACKGROUND: [u8; 4] = [10, 14, 26, 255];
+const RGBA_PANEL: [u8; 4] = [16, 24, 52, 255];
+const RGBA_ROW_IDLE_BG: [u8; 4] = [19, 29, 58, 255];
+const RGBA_ROW_ACTIVE_BG: [u8; 4] = [30, 46, 92, 255];
+const RGBA_CURSOR_ROW: [u8; 4] = [36, 54, 106, 255];
 
 // Shared 426x240 widescreen layout geometry (used by both compose_widescreen and handle_pause_tap).
 const TOP_BAR_H: i32 = 26;
