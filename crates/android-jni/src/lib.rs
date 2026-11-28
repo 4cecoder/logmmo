@@ -447,6 +447,15 @@ pub extern "system" fn Java_com_buusfury_remaster_BuusNativeBridge_nativeActiveT
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_buusfury_remaster_BuusNativeBridge_nativeRemasterOptions(
+    _env: JNIEnv,
+    _class: JClass,
+    _handle: jlong,
+) -> jint {
+    buus_fury_pc::pause_screen::remaster_options_bitmask()
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_buusfury_remaster_BuusNativeBridge_nativeTap(
     _env: JNIEnv,
     _class: JClass,

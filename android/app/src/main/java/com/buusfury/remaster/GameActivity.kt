@@ -105,12 +105,12 @@ class GameActivity : ComponentActivity() {
         var screenMode by remember { mutableIntStateOf(1) }
         var activeTechniqueId by remember { mutableIntStateOf(0) }
         val viewport = remember { ViewportTransform() }
-        var showSettings by remember { mutableStateOf(false) }
         var showTouchControls by remember { mutableStateOf(true) }
         var floatingThumbstick by remember { mutableStateOf(true) }
-        var touchOpacity by remember { mutableFloatStateOf(0.82f) }
+        var touchOpacity by remember { mutableFloatStateOf(0.80f) }
         var hapticsEnabled by remember { mutableStateOf(true) }
         var showFps by remember { mutableStateOf(false) }
+        var pulsePauseFrames by remember { mutableIntStateOf(0) }
         var fpsText by remember { mutableStateOf("60 FPS") }
         var showBugDialog by remember { mutableStateOf(false) }
         var bugSnapshot by remember { mutableStateOf<Bitmap?>(null) }
@@ -176,8 +176,24 @@ class GameActivity : ComponentActivity() {
             var windowStart = System.nanoTime()
             while (true) {
                 val t0 = System.nanoTime()
-                val bits = hardwareBits.intValue or touchBits.intValue
+                val pauseBit = if (pulsePauseFrames > 0) {
+                    pulsePauseFrames--
+                    GbaBits.START
+                } else {
+                    0
+                }
+                val bits = hardwareBits.intValue or touchBits.intValue or pauseBit
                 val dims = BuusNativeBridge.nativeStep(engineHandle, bits, frameBuffer)
+                // Sync consolidated Pause -> Options settings live from Rust engine.
+                val optMask = BuusNativeBridge.nativeRemasterOptions(engineHandle)
+                if (optMask != 0) {
+                    showTouchControls = (optMask and 1) != 0
+                    floatingThumbstick = (optMask and 2) != 0
+                    hapticsEnabled = (optMask and 4) != 0
+                    showFps = (optMask and 8) != 0
+                    val steps = ((optMask ushr 4) and 0xF).coerceIn(2, 10)
+                    touchOpacity = steps / 10f
+                }
                 val w = ((dims ushr 16) and 0xFFFF).toInt().coerceAtLeast(1)
                 val h = (dims and 0xFFFF).toInt().coerceAtLeast(1)
                 if (bitmap.width != w || bitmap.height != h) {
@@ -268,16 +284,16 @@ class GameActivity : ComponentActivity() {
                         floatingThumbstick = floatingThumbstick,
                         activeTechniqueId = activeTechniqueId,
                         onBitsChanged = { touchBits.intValue = it },
-                        onOpenSettings = { showSettings = true },
+                        onOpenSettings = { pulsePauseFrames = 2 },
                     )
                 } else {
                     SmallFloatingActionButton(
-                        onClick = { showSettings = true },
+                        onClick = { pulsePauseFrames = 2 },
                         containerColor = Color(0x990A1024),
                         contentColor = SaiyanGold,
                         modifier = Modifier.align(Alignment.TopEnd).displayCutoutPadding().padding(12.dp),
                     ) {
-                        Icon(Icons.Default.Settings, contentDescription = "Settings")
+                        Icon(Icons.Default.Settings, contentDescription = "Pause & Options")
                     }
                 }
             }
@@ -371,52 +387,6 @@ class GameActivity : ComponentActivity() {
                         style = MaterialTheme.typography.labelSmall,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                     )
-                }
-            }
-
-            if (showSettings) {
-                ModalBottomSheet(onDismissRequest = { showSettings = false }) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.fillMaxWidth().padding(24.dp),
-                    ) {
-                        Text("Buu's Fury HD — Quick Settings", style = MaterialTheme.typography.titleMedium)
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text("Show Touch Controls")
-                            Switch(checked = showTouchControls, onCheckedChange = { showTouchControls = it })
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text("Floating Analog Thumbstick")
-                            Switch(checked = floatingThumbstick, onCheckedChange = { floatingThumbstick = it })
-                        }
-                        Text("Touch Controls Opacity (${(touchOpacity * 100).roundToInt()}%)")
-                        Slider(value = touchOpacity, onValueChange = { touchOpacity = it }, valueRange = 0.2f..1.0f)
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text("Haptic Feedback")
-                            Switch(checked = hapticsEnabled, onCheckedChange = { hapticsEnabled = it })
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text("Show FPS Counter")
-                            Switch(checked = showFps, onCheckedChange = { showFps = it })
-                        }
-                        Spacer(Modifier.height(12.dp))
-                    }
                 }
             }
         }

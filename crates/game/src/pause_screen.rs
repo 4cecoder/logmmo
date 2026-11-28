@@ -243,6 +243,67 @@ impl PauseFlow {
     }
 }
 
+/// Shared remaster options consolidated into the real Pause -> Options multi-page menu
+/// (`AUDIO` / `CONTROLS` / `SYSTEM`), read live by both desktop and Android (`nativeRemasterOptions`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RemasterOptions {
+    /// Active Options subsection: `0 = AUDIO`, `1 = CONTROLS`, `2 = SYSTEM`.
+    pub page: u8,
+    pub show_touch_controls: bool,
+    pub floating_thumbstick: bool,
+    /// Touch control opacity in 10% steps (`2..=10`, default `8` = 80%).
+    pub touch_opacity_steps: u8,
+    pub haptics_enabled: bool,
+    pub show_fps: bool,
+}
+
+impl Default for RemasterOptions {
+    fn default() -> Self {
+        Self {
+            page: 0,
+            show_touch_controls: true,
+            floating_thumbstick: true,
+            touch_opacity_steps: 8,
+            haptics_enabled: true,
+            show_fps: false,
+        }
+    }
+}
+
+fn remaster_options_lock() -> &'static std::sync::Mutex<RemasterOptions> {
+    static OPTS: std::sync::OnceLock<std::sync::Mutex<RemasterOptions>> =
+        std::sync::OnceLock::new();
+    OPTS.get_or_init(|| std::sync::Mutex::new(RemasterOptions::default()))
+}
+
+pub fn remaster_options_snapshot() -> RemasterOptions {
+    remaster_options_lock()
+        .lock()
+        .map(|g| *g)
+        .unwrap_or_default()
+}
+
+/// Packs remaster options into a compact bitmask for Android JNI (`nativeRemasterOptions`):
+/// - bit 0: `show_touch_controls`
+/// - bit 1: `floating_thumbstick`
+/// - bit 2: `haptics_enabled`
+/// - bit 3: `show_fps`
+/// - bits 4..7: `touch_opacity_steps` (`2..=10`)
+pub fn remaster_options_bitmask() -> i32 {
+    let o = remaster_options_snapshot();
+    i32::from(o.show_touch_controls)
+        | (i32::from(o.floating_thumbstick) << 1)
+        | (i32::from(o.haptics_enabled) << 2)
+        | (i32::from(o.show_fps) << 3)
+        | (i32::from(o.touch_opacity_steps.clamp(2, 10)) << 4)
+}
+
+const OPT_SUBTAB_Y: i32 = 46;
+const OPT_SUBTAB_H: i32 = 16;
+const OPT_PAGE_ROW_Y0: i32 = 68;
+const OPT_PAGE_ROW_PITCH: i32 = 28;
+const OPT_PAGE_ROW_H: i32 = 24;
+
 /// What the Options tab changes outside the pause menu: the saved record and the volumes.
 #[derive(SystemParam)]
 pub struct OptionsOutputs<'w> {
@@ -547,36 +608,78 @@ pub fn handle_pause_tap(menu: &mut PauseMenu, gx: i32, gy: i32) -> PauseOutcome 
             }
         }
         PauseTab::Options => {
-            for row in 0..5usize {
-                let ry = OPT_ROW_Y0 + i32::try_from(row).unwrap_or(0) * OPT_ROW_PITCH;
-                if !hit_rect(gx, gy, CONTENT_X, ry, CONTENT_W, OPT_ROW_H) {
+            // Sub-page pill bar (`AUDIO` / `CONTROLS` / `SYSTEM`)
+            let sub_w = (CONTENT_W - 8) / 3;
+            for page in 0..3u8 {
+                let sx = CONTENT_X + i32::from(page) * (sub_w + 4);
+                if hit_rect(gx, gy, sx, OPT_SUBTAB_Y, sub_w, OPT_SUBTAB_H) {
+                    if let Ok(mut o) = remaster_options_lock().lock() {
+                        o.page = page;
+                    }
+                    menu.set_options_cursor(0);
+                    return PauseOutcome::Stay;
+                }
+            }
+            let page = remaster_options_snapshot().page;
+            for row in 0..4usize {
+                let ry = OPT_PAGE_ROW_Y0 + i32::try_from(row).unwrap_or(0) * OPT_PAGE_ROW_PITCH;
+                if !hit_rect(gx, gy, CONTENT_X, ry, CONTENT_W, OPT_PAGE_ROW_H) {
                     continue;
                 }
                 menu.set_options_cursor(row);
-                match row {
-                    0 => {
+                match (page, row) {
+                    (0, 0) => {
                         if gx >= OPT_BAR_X - 4 && gx <= OPT_BAR_X + OPT_BAR_W + 4 {
                             let clamped = (gx - OPT_BAR_X).clamp(0, OPT_BAR_W);
                             let vol = ((clamped * 10 + OPT_BAR_W / 2) / OPT_BAR_W).clamp(0, 10);
                             menu.set_sfx_volume(vol as u8);
                         }
                     }
-                    1 => {
+                    (0, 1) => {
                         if gx >= OPT_BAR_X - 4 && gx <= OPT_BAR_X + OPT_BAR_W + 4 {
                             let clamped = (gx - OPT_BAR_X).clamp(0, OPT_BAR_W);
                             let vol = ((clamped * 10 + OPT_BAR_W / 2) / OPT_BAR_W).clamp(0, 10);
                             menu.set_music_volume(vol as u8);
                         }
                     }
-                    2 => {
+                    (0, 2) => {
                         if gx >= OPT_BAR_X - 4 && gx <= OPT_BAR_X + OPT_BAR_W + 4 {
                             let clamped = (gx - OPT_BAR_X).clamp(0, OPT_BAR_W);
                             let speed = ((clamped * 8 + OPT_BAR_W / 2) / OPT_BAR_W).clamp(0, 8);
                             menu.set_text_speed(speed as u8);
                         }
                     }
-                    3 => return PauseOutcome::Credits,
-                    4 => return PauseOutcome::Sleep,
+                    (1, 0) => {
+                        if let Ok(mut o) = remaster_options_lock().lock() {
+                            o.show_touch_controls = !o.show_touch_controls;
+                        }
+                    }
+                    (1, 1) => {
+                        if let Ok(mut o) = remaster_options_lock().lock() {
+                            o.floating_thumbstick = !o.floating_thumbstick;
+                        }
+                    }
+                    (1, 2) => {
+                        if gx >= OPT_BAR_X - 4 && gx <= OPT_BAR_X + OPT_BAR_W + 4 {
+                            let clamped = (gx - OPT_BAR_X).clamp(0, OPT_BAR_W);
+                            let steps = (2 + (clamped * 8 + OPT_BAR_W / 2) / OPT_BAR_W).clamp(2, 10);
+                            if let Ok(mut o) = remaster_options_lock().lock() {
+                                o.touch_opacity_steps = steps as u8;
+                            }
+                        }
+                    }
+                    (1, 3) => {
+                        if let Ok(mut o) = remaster_options_lock().lock() {
+                            o.haptics_enabled = !o.haptics_enabled;
+                        }
+                    }
+                    (2, 0) => {
+                        if let Ok(mut o) = remaster_options_lock().lock() {
+                            o.show_fps = !o.show_fps;
+                        }
+                    }
+                    (2, 1) => return PauseOutcome::Credits,
+                    (2, 2) => return PauseOutcome::Sleep,
                     _ => {}
                 }
                 break;
@@ -1988,11 +2091,48 @@ fn draw_options_panel(
     text: &GameText,
 ) {
     let opts = menu.options();
+    let rem = remaster_options_snapshot();
     let cursor = menu.options_cursor();
-    let labels = ["SFX VOL", "MUSIC VOL", "TEXT SPD", "CREDITS", "SLEEP"];
+
+    // 1. Multi-page Options sub-tabs (`AUDIO` | `CONTROLS` | `SYSTEM`)
+    let sub_labels = ["1. AUDIO", "2. CONTROLS", "3. SYSTEM"];
+    let sub_w = (CONTENT_W - 8) / 3;
+    for (idx, &label) in sub_labels.iter().enumerate() {
+        let sx = CONTENT_X + i32::try_from(idx).unwrap_or(0) * (sub_w + 4);
+        let active = rem.page as usize == idx;
+        draw_bordered_box(
+            frame,
+            vw,
+            vh,
+            sx,
+            OPT_SUBTAB_Y,
+            sub_w,
+            OPT_SUBTAB_H,
+            if active { RGBA_CURSOR_GOLD } else { RGBA_ROW_IDLE_EDGE },
+            if active { RGBA_ROW_ACTIVE_BG } else { RGBA_ROW_IDLE_BG },
+        );
+        draw_in_box(
+            frame,
+            vw,
+            vh,
+            &text.small,
+            label,
+            sx + sub_w / 2,
+            OPT_SUBTAB_Y,
+            OPT_SUBTAB_H,
+            ALIGN_CENTRE,
+            if active { RGBA_GOLD_TEXT } else { RGBA_BODY },
+        );
+    }
+
+    let labels: &[&str] = match rem.page {
+        1 => &["TOUCH HUD", "FLOAT STICK", "OPACITY", "HAPTICS"],
+        2 => &["SHOW FPS", "CREDITS", "SLEEP MODE"],
+        _ => &["SFX VOL", "MUSIC VOL", "TEXT SPD"],
+    };
 
     for (row, &label) in labels.iter().enumerate() {
-        let ry = OPT_ROW_Y0 + i32::try_from(row).unwrap_or(0) * OPT_ROW_PITCH;
+        let ry = OPT_PAGE_ROW_Y0 + i32::try_from(row).unwrap_or(0) * OPT_PAGE_ROW_PITCH;
         let selected = row == cursor;
         if selected {
             draw_bordered_box(
@@ -2002,11 +2142,20 @@ fn draw_options_panel(
                 CONTENT_X,
                 ry,
                 CONTENT_W,
-                OPT_ROW_H,
+                OPT_PAGE_ROW_H,
                 RGBA_CURSOR_GOLD,
                 RGBA_ROW_ACTIVE_BG,
             );
-            fill_rect_in(frame, vw, vh, CONTENT_X + 2, ry + 3, 3, OPT_ROW_H - 6, RGBA_CURSOR_GOLD);
+            fill_rect_in(
+                frame,
+                vw,
+                vh,
+                CONTENT_X + 2,
+                ry + 3,
+                3,
+                OPT_PAGE_ROW_H - 6,
+                RGBA_CURSOR_GOLD,
+            );
         } else {
             draw_bordered_box(
                 frame,
@@ -2015,7 +2164,7 @@ fn draw_options_panel(
                 CONTENT_X,
                 ry,
                 CONTENT_W,
-                OPT_ROW_H,
+                OPT_PAGE_ROW_H,
                 RGBA_ROW_IDLE_EDGE,
                 RGBA_ROW_IDLE_BG,
             );
@@ -2029,14 +2178,14 @@ fn draw_options_panel(
             label,
             CONTENT_X + 12,
             ry,
-            OPT_ROW_H,
+            OPT_PAGE_ROW_H,
             ALIGN_LEFT,
             if selected { RGBA_CREAM } else { RGBA_BODY },
         );
 
-        let bar_y = ry + (OPT_ROW_H - OPT_BAR_H) / 2;
-        match row {
-            0 => {
+        let bar_y = ry + (OPT_PAGE_ROW_H - OPT_BAR_H) / 2;
+        match (rem.page, row) {
+            (0, 0) => {
                 draw_segmented_bar(
                     frame,
                     vw,
@@ -2058,12 +2207,12 @@ fn draw_options_panel(
                     &format!("{}", opts.sfx_volume),
                     CONTENT_X + CONTENT_W - 8,
                     ry,
-                    OPT_ROW_H,
+                    OPT_PAGE_ROW_H,
                     ALIGN_RIGHT,
                     RGBA_GOLD_TEXT,
                 );
             }
-            1 => {
+            (0, 1) => {
                 draw_segmented_bar(
                     frame,
                     vw,
@@ -2085,12 +2234,12 @@ fn draw_options_panel(
                     &format!("{}", opts.music_volume),
                     CONTENT_X + CONTENT_W - 8,
                     ry,
-                    OPT_ROW_H,
+                    OPT_PAGE_ROW_H,
                     ALIGN_RIGHT,
                     RGBA_GOLD_TEXT,
                 );
             }
-            2 => {
+            (0, 2) => {
                 draw_segmented_bar(
                     frame,
                     vw,
@@ -2101,8 +2250,8 @@ fn draw_options_panel(
                     OPT_BAR_H,
                     8,
                     opts.option0.min(8),
-                    [236, 178, 44, 255],
-                    [255, 232, 128, 255],
+                    [240, 184, 52, 255],
+                    [255, 232, 132, 255],
                 );
                 draw_in_box(
                     frame,
@@ -2112,37 +2261,70 @@ fn draw_options_panel(
                     &format!("{}", opts.option0),
                     CONTENT_X + CONTENT_W - 8,
                     ry,
-                    OPT_ROW_H,
+                    OPT_PAGE_ROW_H,
                     ALIGN_RIGHT,
                     RGBA_GOLD_TEXT,
                 );
             }
-            3 => {
+            (1, 0) | (1, 1) | (1, 3) | (2, 0) => {
+                let on = match (rem.page, row) {
+                    (1, 0) => rem.show_touch_controls,
+                    (1, 1) => rem.floating_thumbstick,
+                    (1, 3) => rem.haptics_enabled,
+                    _ => rem.show_fps,
+                };
                 draw_in_box(
                     frame,
                     vw,
                     vh,
                     &text.small,
-                    "VIEW CREDITS >",
+                    if on { "ON" } else { "OFF" },
                     CONTENT_X + CONTENT_W - 10,
                     ry,
-                    OPT_ROW_H,
+                    OPT_PAGE_ROW_H,
                     ALIGN_RIGHT,
-                    if selected { RGBA_GOLD_TEXT } else { RGBA_MUTED },
+                    if on { [110, 255, 190, 255] } else { [164, 176, 198, 255] },
                 );
             }
-            4 => {
+            (1, 2) => {
+                draw_segmented_bar(
+                    frame,
+                    vw,
+                    vh,
+                    OPT_BAR_X,
+                    bar_y,
+                    OPT_BAR_W,
+                    OPT_BAR_H,
+                    10,
+                    rem.touch_opacity_steps.min(10),
+                    [96, 180, 255, 255],
+                    [188, 236, 255, 255],
+                );
                 draw_in_box(
                     frame,
                     vw,
                     vh,
                     &text.small,
-                    "SLEEP MODE >",
+                    &format!("{}%", u16::from(rem.touch_opacity_steps) * 10),
+                    CONTENT_X + CONTENT_W - 8,
+                    ry,
+                    OPT_PAGE_ROW_H,
+                    ALIGN_RIGHT,
+                    RGBA_GOLD_TEXT,
+                );
+            }
+            (2, 1) | (2, 2) => {
+                draw_in_box(
+                    frame,
+                    vw,
+                    vh,
+                    &text.small,
+                    "OPEN >",
                     CONTENT_X + CONTENT_W - 10,
                     ry,
-                    OPT_ROW_H,
+                    OPT_PAGE_ROW_H,
                     ALIGN_RIGHT,
-                    if selected { RGBA_GOLD_TEXT } else { RGBA_MUTED },
+                    RGBA_GOLD_TEXT,
                 );
             }
             _ => {}

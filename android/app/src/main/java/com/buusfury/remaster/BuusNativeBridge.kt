@@ -31,6 +31,8 @@ object BuusNativeBridge {
     external fun nativeScreenMode(handle: Long): Int
     /** Active leader Ki technique ID (0..23), or 0 when not on Field. */
     external fun nativeActiveTechnique(handle: Long): Int
+    /** Bitmask of consolidated Pause -> Options remaster settings. */
+    external fun nativeRemasterOptions(handle: Long): Int
     external fun nativeTakeMusicWav(handle: Long): ByteArray?
     external fun nativeDrainSfx(handle: Long): IntArray
     external fun nativeDestroy(handle: Long)
