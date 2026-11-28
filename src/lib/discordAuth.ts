@@ -1,5 +1,6 @@
 export const DISCORD_CLIENT_ID = "1576004929368367124";
 export const DISCORD_GUILD_ID = "1576004503369416734";
+export const DISCORD_INVITE_URL = "https://discord.gg/PYF7EezEge";
 export const DISCORD_REDIRECT_URI = "https://4cecoder.github.io/logmmo/auth/callback/";
 export const DISCORD_OAUTH_AUTHORIZE_URL = "https://discord.com/oauth2/authorize";
 export const DISCORD_OAUTH_SCOPE = "identify";

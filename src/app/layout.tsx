@@ -99,6 +99,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 Bug Hub
               </Link>
               <a
+                href="https://discord.gg/PYF7EezEge"
+                target="_blank"
+                rel="noreferrer"
+                className="text-indigo-300 hover:text-indigo-200"
+              >
+                Discord
+              </a>
+              <a
                 href="https://github.com/4cecoder/logmmo"
                 target="_blank"
                 rel="noreferrer"
