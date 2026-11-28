@@ -412,6 +412,7 @@ pub struct ContentBundle {
     shared_tile_frames: HashMap<u32, Vec<u8>>,
     bg_palette: Option<Vec<u8>>,
     obj_palette: Option<Vec<u8>>,
+    world_map_ground: Option<Vec<u8>>,
     tile_atlas_cache: std::sync::RwLock<HashMap<(u8, u8, u8), std::sync::Arc<IndexedTileAtlas>>>,
 }
 
@@ -491,12 +492,18 @@ impl ContentBundle {
             shared_tile_frames.insert(record.address, bytes);
         }
 
+        let world_map_ground_path = root.join("world_map_ground.bin");
+        let world_map_ground = fs::read(&world_map_ground_path)
+            .ok()
+            .filter(|bytes| bytes.len() == 448 * 320);
+
         Ok(Self {
             manifest,
             resources,
             shared_tile_frames,
             bg_palette,
             obj_palette,
+            world_map_ground,
             tile_atlas_cache: std::sync::RwLock::new(HashMap::new()),
         })
     }
@@ -551,6 +558,12 @@ impl ContentBundle {
 
     pub fn bg_obj_palette(&self) -> Option<&[u8]> {
         self.obj_palette()
+    }
+
+    /// Extracted 448x320 (14x10 chunks of 32x32 8-bit affine tile indices) World Map `(0, 50, 1)`
+    /// Earth ground surface from `comp 2` (`nine_slot_grid` `0x082AC500`).
+    pub fn world_map_ground(&self) -> Option<&[u8]> {
+        self.world_map_ground.as_deref()
     }
 
     pub fn assemble_map_tiles_cached(
@@ -1039,6 +1052,7 @@ mod tests {
             shared_tile_frames: HashMap::new(),
             bg_palette: None,
             obj_palette: None,
+            world_map_ground: None,
             tile_atlas_cache: std::sync::RwLock::new(HashMap::new()),
         };
         (bundle, map)
@@ -1112,6 +1126,7 @@ mod tests {
             shared_tile_frames: HashMap::new(),
             bg_palette: None,
             obj_palette: None,
+            world_map_ground: None,
             tile_atlas_cache: std::sync::RwLock::new(HashMap::new()),
         }
     }
@@ -1201,6 +1216,7 @@ mod tests {
             shared_tile_frames,
             bg_palette: None,
             obj_palette: None,
+            world_map_ground: None,
             tile_atlas_cache: std::sync::RwLock::new(HashMap::new()),
         };
         (bundle, map)

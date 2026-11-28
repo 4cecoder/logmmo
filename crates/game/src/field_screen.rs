@@ -1308,6 +1308,14 @@ impl FieldScene {
         };
         self.objects = objects;
         self.objects.extend(carried);
+        // Reset cutscene player command lists and sync player actors to the warp destination so
+        // an earlier walk (e.g. World Map Circle takeoff `acc 73`) never yanks the player back
+        // to the old map's coordinates after warping (BUG-0039).
+        for (idx, player) in self.players.iter_mut().enumerate() {
+            *player = crate::script_actors::PlayerActor::new(idx);
+            buus_formats::object_registry::ActorPose::set_position(player, (x, y));
+            buus_formats::object_registry::ActorPose::set_placed(player);
+        }
         self.projectiles.clear();
         self.beam = None;
         self.flame = None;
@@ -2680,6 +2688,34 @@ impl FieldScene {
             self.running = false;
             self.walking = false;
             self.player_state.set_walking(false);
+        } else if self.key.group == buus_formats::world_map::WORLD_MAP_GROUP
+            && self.key.area_id == buus_formats::world_map::WORLD_MAP_AREA_ID
+        {
+            // World Map (0, 50, 1) free flight: glide smoothly across all 3584x2560 Earth
+            // terrain (3 px/frame normal, 5 px/frame boosted with R/Shift) without ground-wall
+            // blocking (`BUG-0039`).
+            let speed: i32 = if input.held(GameButton::R) { 5 } else { 3 } << POSITION_SHIFT;
+            let mut dx = 0i32;
+            let mut dy = 0i32;
+            if input.held(GameButton::Left) {
+                dx -= speed;
+            }
+            if input.held(GameButton::Right) {
+                dx += speed;
+            }
+            if input.held(GameButton::Up) {
+                dy -= speed;
+            }
+            if input.held(GameButton::Down) {
+                dy += speed;
+            }
+            let min_x = 16 << POSITION_SHIFT;
+            let max_x = 3568 << POSITION_SHIFT;
+            let min_y = 16 << POSITION_SHIFT;
+            let max_y = 2544 << POSITION_SHIFT;
+            self.position.x = (self.position.x + dx).clamp(min_x, max_x);
+            self.position.y = (self.position.y + dy).clamp(min_y, max_y);
+            self.walking = dx != 0 || dy != 0;
         } else {
             let was_running = self.running;
             let was_controller_active = self.controller_active;
@@ -3587,6 +3623,58 @@ impl FieldScene {
             crate::game_text::fill_rect_in(&mut frame, vw, vh, 9, 9, hp_w, 4, [64, 224, 96, 255]);
             crate::game_text::fill_rect_in(&mut frame, vw, vh, 9, 15, 64, 4, [24, 32, 56, 255]);
             crate::game_text::fill_rect_in(&mut frame, vw, vh, 9, 15, ki_w, 4, [64, 176, 248, 255]);
+        }
+        if self.key.group == buus_formats::world_map::WORLD_MAP_GROUP
+            && self.key.area_id == buus_formats::world_map::WORLD_MAP_AREA_ID
+        {
+            let (px, py) = self.player_pixels();
+            let vw_i = i32::try_from(vw).unwrap_or(426);
+            // Top-right translucent Earth minimap showing all landing destinations + live player dot.
+            let mw = 84i32;
+            let mh = 60i32;
+            let mx = vw_i - mw - 8;
+            let my = 8i32;
+            crate::ui_theme::blend_rect_in(&mut frame, vw, vh, mx, my, mw, mh, [8, 18, 42, 200]);
+            crate::game_text::fill_rect_in(&mut frame, vw, vh, mx, my, mw, 1, [96, 165, 250, 220]);
+            crate::game_text::fill_rect_in(
+                &mut frame,
+                vw,
+                vh,
+                mx,
+                my + mh - 1,
+                mw,
+                1,
+                [96, 165, 250, 220],
+            );
+            crate::game_text::fill_rect_in(&mut frame, vw, vh, mx, my, 1, mh, [96, 165, 250, 220]);
+            crate::game_text::fill_rect_in(
+                &mut frame,
+                vw,
+                vh,
+                mx + mw - 1,
+                my,
+                1,
+                mh,
+                [96, 165, 250, 220],
+            );
+            for zone in &self.world_map_zones.landings {
+                let cx = (i32::from(zone.rect.x0) + i32::from(zone.rect.x1)) / 2;
+                let cy = (i32::from(zone.rect.y0) + i32::from(zone.rect.y1)) / 2;
+                let dx = mx + 2 + (cx * (mw - 4) / 3584).clamp(0, mw - 5);
+                let dy = my + 2 + (cy * (mh - 4) / 2560).clamp(0, mh - 5);
+                crate::game_text::fill_rect_in(&mut frame, vw, vh, dx, dy, 2, 2, [251, 191, 36, 255]);
+            }
+            let pdx = mx + 2 + (px * (mw - 4) / 3584).clamp(0, mw - 5);
+            let pdy = my + 2 + (py * (mh - 4) / 2560).clamp(0, mh - 5);
+            crate::game_text::fill_rect_in(&mut frame, vw, vh, pdx - 1, pdy - 1, 3, 3, [56, 248, 255, 255]);
+            // Top-center landing beacon bar when hovering over any World Map destination.
+            if self.world_map_zones.landing_at(px, py).is_some() {
+                let bw = 112i32;
+                let bx = (vw_i - bw) / 2;
+                crate::ui_theme::blend_rect_in(&mut frame, vw, vh, bx, 8, bw, 16, [10, 44, 28, 220]);
+                crate::game_text::fill_rect_in(&mut frame, vw, vh, bx, 8, bw, 1, [52, 211, 153, 255]);
+                crate::game_text::fill_rect_in(&mut frame, vw, vh, bx, 23, bw, 1, [52, 211, 153, 255]);
+            }
         }
         if self.opponent_bar.is_some() {
             let bar_len = i32::from(self.opponent_bar_length()).clamp(0, 64);

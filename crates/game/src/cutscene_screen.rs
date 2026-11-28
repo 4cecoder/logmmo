@@ -2582,10 +2582,64 @@ mod tests {
             },
             "accessor 118 SpawnFade must warp Gohan to World Map (0, 50, 1)"
         );
-        assert_ne!(
-            field.player_pixels(),
-            (28, 52),
-            "Gohan must leave the Satan City takeoff spot and arrive on the World Map"
+        // Verify World Map Earth terrain renders across the full 16:9 viewport (no black void).
+        let wm_frame = field
+            .compose_viewport(buus_formats::field_camera::WIDESCREEN_16_9_VIEWPORT)
+            .expect("World Map 16:9 frame renders");
+        let non_black = wm_frame
+            .0
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|px| px[0] > 4 || px[1] > 4 || px[2] > 4)
+            .count();
+        assert!(
+            non_black > 426 * 240 / 2,
+            "World Map (0,50,1) must render real 8bpp Earth terrain, not black void (got {non_black} non-black px)"
+        );
+        // Drain the World Map enter script and clear post-warp zone_fade (64 frames) while flying.
+        let _ = field.pending_zone_program.take();
+        let mut idle_input = GameInput::default();
+        for _ in 0..70 {
+            idle_input.advance(0);
+            field.step(&idle_input);
+        }
+        // E2E fly to West City landing zone (1193..1312, 1113..1296) and press A to land!
+        field.pose_player((1240, 1180), 0, false);
+        let mut a_input = GameInput::default();
+        a_input.advance(buus_formats::input::GameButton::A.mask());
+        field.step(&a_input);
+        if let Some(land_prog) = field.pending_zone_program.take() {
+            flow.start_program(land_prog, field.state_for_cutscene());
+            let mut landed = false;
+            for frame in 0..1000 {
+                let bits = if frame % 4 == 0 {
+                    buus_formats::input::GameButton::A.mask()
+                } else {
+                    0
+                };
+                input.advance(bits);
+                let (done, _) = advance(&mut flow, &mut field, &input);
+                if done {
+                    landed = true;
+                    break;
+                }
+            }
+            assert!(landed, "West City landing sequence must complete cleanly");
+        }
+        assert_eq!(
+            field.map_key(),
+            buus_formats::field_view::MapKey {
+                group: 4,
+                area_id: 1,
+                selector: 1,
+            },
+            "Landing at West City from World Map must warp Gohan into West City (4, 1, 1); diag={:?}",
+            flow.diagnostics,
+        );
+        assert!(
+            field.live_state().flags.get(398).unwrap_or(false),
+            "West City visit flag 398 must be set on landing"
         );
     }
 }

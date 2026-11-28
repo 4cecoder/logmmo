@@ -7,7 +7,7 @@ Agents: run `uv run python scripts/bugs.py fix <BUG-ID> "<resolution>"` to clear
 
 _No open bugs._
 
-## Fixed / Cleared (38)
+## Fixed / Cleared (39)
 
 - [x] **BUG-0001** `[BUG]` can't get to the inventory menu on pc -> _Extracted header+0x04 256-byte palette_remap tables across all 65 palette-shifted profiles in sprite_extract.rs and extract-sprites.rs (a43112c), preserving King Yemma 96x64 multi-OAM sprites_
 - [x] **BUG-0002** `[BUG]` when i open a chest character doesn't raise the item above head like it does in rom -> _Triggered SupplyPickupEffect overhead item-raise celebration (slot 12 + floating glowing item + sparkles) on chest pickups_
@@ -47,3 +47,4 @@ _No open bugs._
 - [x] **BUG-0036** `[BUG]` saving game seems to be more glittchy than usual and annoying to get out of after done saving theres not any good feedback of status of saving just blinky glitchy nonesense -> _Added 0.6s emerald 'GAME SAVED TO SLOT N!' confirmation banner in save_screen.rs and consumed A/B button press edges on Save and Cancel so returning to Field never re-triggers the Save Circle_
 - [x] **BUG-0037** `[BUG]` when walking up to drawing board or chests or anything it automatically opens when colliding with player and i cant exit some interactions to the main room and it glitches -> _Classified GBA A-button interact handler factories (0x0800770D/774F/7753/7759/775F/2266F) as TriggerHandlerMode::Interact so chests, chalkboards, exhibits, and shop counters never auto-open on walk-on collision, and wired accessor 113/117 saved_return warp-back so PKG 171 Sprint Records chalkboard returns cleanly to (3,11,1); verified with pkg_171_sprint_records_chalkboard_returns_to_origin_map_
 - [x] **BUG-0038** `[BUG]` flying on the overworld mapp has the takeoff sequence but leaves gohan in top left corner stuck and never goes to overworld for travel -> _Handled StoryEvent::SpawnFade (accessor 118 / 0x76) in cutscene_screen.rs::advance so World Map Circle takeoffs (PKG 130 -> PKG 515) fade-warp cleanly onto World Map (0, 50, 1) instead of leaving Gohan stuck at (28, 52) on (3, 1, 1); verified with pkg_130_world_map_circle_warps_to_world_map_0_50_1_
+- [x] **BUG-0039** `[BUG]` overworld not completed yet our understanding of the overworld engine needs more work and development -> _Extracted all 14x10 (448x320) 8bpp affine World Map ground chunks from comp 2 (0x082AC500) via extract-world-map, rendered full 16:9 Earth continents/cities/oceans in field_view.rs, reset PlayerActor lists on FieldScene::warp so takeoff spawns at exact city overworld coords, enabled 3584x2560 free flight + live Earth minimap & landing beacon in field_screen.rs; E2E verified takeoff from Satan City (3,1,1) -> World Map (0,50,1) -> West City (4,1,1) landing + flag 398_

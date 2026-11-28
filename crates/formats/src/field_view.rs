@@ -721,6 +721,48 @@ pub fn render_field_frame_viewport_masked(
         pixel.copy_from_slice(&backdrop);
     }
 
+    // World Map (0, 50, 1): render the full 448x320 (3584x2560 px) 8bpp affine Earth surface
+    // from `comp 2` (`nine_slot_grid` `0x082AC500`, BUG-0039) across the entire 16:9 viewport.
+    if key.group == crate::world_map::WORLD_MAP_GROUP
+        && key.area_id == crate::world_map::WORLD_MAP_AREA_ID
+        && let Some(grid) = bundle.world_map_ground()
+    {
+        const GRID_W: usize = 448;
+        const GRID_H: usize = 320;
+        const WORLD_W: i32 = (GRID_W * 8) as i32;
+        const WORLD_H: i32 = (GRID_H * 8) as i32;
+        for sy in 0..vh {
+            let wy = camera.1 + sy as i32;
+            if !(0..WORLD_H).contains(&wy) {
+                continue;
+            }
+            let ty = (wy as usize) / 8;
+            let py = (wy as usize) % 8;
+            let row_base = ty * GRID_W;
+            for sx in 0..vw {
+                let wx = camera.0 + sx as i32;
+                if !(0..WORLD_W).contains(&wx) {
+                    continue;
+                }
+                let tx = (wx as usize) / 8;
+                let px = (wx as usize) % 8;
+                let tile_idx = usize::from(grid[row_base + tx]);
+                let tile_off = tile_idx * 64 + py * 8 + px;
+                let pal_idx = usize::from(atlas.bytes.get(tile_off).copied().unwrap_or(0));
+                let pal_off = pal_idx * 2;
+                if pal_off + 2 <= bg_palette.len() {
+                    let color = gba_color_to_rgba(u16::from_le_bytes([
+                        bg_palette[pal_off],
+                        bg_palette[pal_off + 1],
+                    ]));
+                    let dst = (sy * vw + sx) * 4;
+                    rgba[dst..dst + 4].copy_from_slice(&color);
+                }
+            }
+        }
+        return Ok(rgba);
+    }
+
     // Draw GBA BG layers back-to-front: higher priority first, then higher layer index first.
     let mut layer_order: Vec<(u16, usize)> = setup
         .layers
