@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   CheckCircle2,
   Cpu,
@@ -13,6 +13,7 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
+import { QrCoopRoomCard } from "@/components/QrCoopRoomCard";
 import { WasmPreviewPlayer } from "@/components/WasmPreviewPlayer";
 import {
   EXPECTED_SHA1,
@@ -22,6 +23,7 @@ import {
   type RomInfo,
   validateRomFile,
 } from "@/lib/logmmoWasm";
+import { clearLocalRom, loadLocalRom, saveLocalRom } from "@/lib/romStorage";
 
 export default function PlayWasmPage() {
   const [rom, setRom] = useState<RomInfo | null>(null);
@@ -32,6 +34,28 @@ export default function PlayWasmPage() {
   const [packingObb, setPackingObb] = useState(false);
   const [packedObb, setPackedObb] = useState<PackedObbResult | null>(null);
   const viewportSectionRef = useRef<HTMLDivElement | null>(null);
+
+  // Restore locally cached BYOR ROM from IndexedDB so returning PWA / QR-scan users jump right in.
+  useEffect(() => {
+    let cancelled = false;
+    loadLocalRom()
+      .then(async (stored) => {
+        if (cancelled || !stored) return;
+        const file = new File([new Uint8Array(stored.bytes)], stored.name, {
+          type: "application/octet-stream",
+        });
+        const info = await validateRomFile(file);
+        if (!cancelled && info.valid) {
+          setRom(info);
+        }
+      })
+      .catch(() => {
+        // Ignore IndexedDB errors in private browsing modes.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleFile = useCallback(async (file: File) => {
     setError(null);
@@ -46,6 +70,8 @@ export default function PlayWasmPage() {
             (1024 * 1024)
           ).toFixed(2)} MiB).`
         );
+      } else {
+        saveLocalRom(file.name, info.bytes).catch(() => {});
       }
       setRom(info);
     } catch (e) {
@@ -109,6 +135,9 @@ export default function PlayWasmPage() {
           <Download className="h-4 w-4" /> Get Native 60 FPS App
         </Link>
       </header>
+
+      {/* Mobile QR-Code Co-Op Room Join & PWA Install */}
+      <QrCoopRoomCard romReady={Boolean(rom?.valid)} />
 
       {/* 16:9 HD WASM Preview Shell & Virtual Controls */}
       <div ref={viewportSectionRef}>
@@ -174,6 +203,7 @@ export default function PlayWasmPage() {
                 setError(null);
                 setPreviewActive(false);
                 setPackedObb(null);
+                clearLocalRom().catch(() => {});
               }}
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2 text-xs font-bold text-slate-300 hover:border-rose-400/50 hover:text-rose-300"
             >

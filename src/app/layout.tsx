@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Chakra_Petch, JetBrains_Mono, Space_Grotesk } from "next/font/google";
 import Link from "next/link";
 import { Navbar } from "@/components/Navbar";
+import { PwaRegister } from "@/components/PwaRegister";
 import "./globals.css";
 
 const displayFont = Chakra_Petch({
@@ -38,6 +39,11 @@ export const metadata: Metadata = {
   description:
     "Play Legacy of Goku / Buu's Fury natively at 60 FPS in 16:9 HD across macOS, Windows, Linux / Steam Deck, and Android with Co-Op, Retina HUD, and one-click auto-updates (BYOR).",
   manifest: "/logmmo/site.webmanifest",
+  appleWebApp: {
+    capable: true,
+    title: "LogMMO",
+    statusBarStyle: "black-translucent",
+  },
   openGraph: {
     type: "website",
     siteName: "LogMMO",
@@ -77,6 +83,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       className={`${displayFont.variable} ${sansFont.variable} ${monoFont.variable}`}
     >
       <body className="font-sans antialiased selection:bg-amber-400 selection:text-slate-950">
+        <PwaRegister />
         <Navbar />
         {children}
         <footer className="mt-16 border-t border-slate-800/80 bg-slate-950/60 py-8">

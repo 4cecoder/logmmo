@@ -1,15 +1,24 @@
 {
-  "name": "LogMMO",
+  "name": "LogMMO — Buu's Fury 16:9 HD",
   "short_name": "LogMMO",
-  "description": "16:9 HD 60 FPS Remaster & Online Co-Op Engine for Legacy of Goku / Buu's Fury",
-  "start_url": "/logmmo/",
+  "description": "16:9 HD 60 FPS Remaster & Online Co-Op Engine for Legacy of Goku / Buu's Fury (BYOR PWA)",
+  "start_url": "/logmmo/play/",
+  "scope": "/logmmo/",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#04070f",
   "theme_color": "#f59e0b",
+  "categories": ["games", "entertainment"],
   "icons": [
     {
       "src": "/logmmo/icon_512.png",
       "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/logmmo/apple-touch-icon.png",
+      "sizes": "180x180",
       "type": "image/png"
     }
   ]
