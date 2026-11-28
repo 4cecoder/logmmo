@@ -12,8 +12,8 @@ android {
         applicationId = "com.logmmo.client"
         minSdk = 29
         targetSdk = 35
-        versionCode = 10008
-        versionName = "0.1.0-alpha.8"
+        versionCode = 10009
+        versionName = "0.1.0-alpha.9"
 
         ndk {
             abiFilters += "arm64-v8a"
