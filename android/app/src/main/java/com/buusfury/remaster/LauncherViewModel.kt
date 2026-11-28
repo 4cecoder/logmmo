@@ -436,6 +436,26 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     zis.closeEntry()
                 }
             }
+            val missing = REQUIRED_CORE_ASSETS.filterNot { rel -> File(outRoot, rel).isFile }
+            if (missing.isNotEmpty()) {
+                File(outRoot, ".extracted_stamp").delete()
+                if (obb.parentFile == getApplication<Application>().filesDir) {
+                    obb.delete()
+                }
+                _uiState.update {
+                    it.copy(
+                        obbFound = false,
+                        obbPath = "",
+                        obbSizeMb = 0,
+                        assetsReady = false,
+                        extracting = false,
+                        progress = 0f,
+                        statusText = "Older cartridge pack detected. Tap below to pick your .gba cartridge and carve all assets.",
+                        errorText = null,
+                    )
+                }
+                return@runCatching false
+            }
             File(outRoot, ".extracted_stamp").writeText(ASSET_STAMP)
             val heroFile = File(outRoot, "ui/custom_title_bg.png")
             _uiState.update {
