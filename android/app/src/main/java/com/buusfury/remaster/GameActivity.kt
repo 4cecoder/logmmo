@@ -1,27 +1,35 @@
 package com.buusfury.remaster
 
+import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -33,7 +41,10 @@ import com.buusfury.remaster.ui.BuusFuryTheme
 import com.buusfury.remaster.ui.SaiyanGold
 import com.buusfury.remaster.ui.TouchControlsOverlay
 import kotlinx.coroutines.delay
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import kotlin.math.roundToInt
 
 class GameActivity : ComponentActivity() {
@@ -101,6 +112,63 @@ class GameActivity : ComponentActivity() {
         var hapticsEnabled by remember { mutableStateOf(true) }
         var showFps by remember { mutableStateOf(false) }
         var fpsText by remember { mutableStateOf("60 FPS") }
+        var showBugDialog by remember { mutableStateOf(false) }
+        var bugSnapshot by remember { mutableStateOf<Bitmap?>(null) }
+        var bugCategory by remember { mutableStateOf("BUG") }
+        var bugNote by remember { mutableStateOf("") }
+
+        fun openBugReporter() {
+            bugSnapshot = bitmap.copy(Bitmap.Config.ARGB_8888, false)
+            bugNote = ""
+            showBugDialog = true
+        }
+
+        fun saveBugReport(openWeb: Boolean) {
+            val ts = System.currentTimeMillis()
+            val bugId = "ANDROID-${ts / 1000}"
+            val dir = getExternalFilesDir("qa_bugs") ?: File(filesDir, "qa_bugs")
+            val shotsDir = File(dir, "shots").apply { mkdirs() }
+            val shotFile = File(shotsDir, "$bugId.png")
+            bugSnapshot?.let { bmp ->
+                runCatching {
+                    FileOutputStream(shotFile).use { out ->
+                        bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+                    }
+                }
+            }
+            val listFile = File(dir, "bugs.json")
+            val arr = runCatching {
+                if (listFile.isFile) JSONArray(listFile.readText()) else JSONArray()
+            }.getOrElse { JSONArray() }
+            val entry = JSONObject().apply {
+                put("id", bugId)
+                put("status", "open")
+                put("category", bugCategory)
+                put("note", bugNote.ifBlank { "(no note)" })
+                put("screenshot", "shots/$bugId.png")
+                put("device", "${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})")
+                put("version", BuildConfig.VERSION_NAME)
+                put("screen_mode", screenMode)
+                put("fps", fpsText)
+                put("created_at", ts / 1000)
+            }
+            arr.put(entry)
+            runCatching { listFile.writeText(arr.toString(2)) }
+            Toast.makeText(this@GameActivity, "Saved $bugId to qa_bugs!", Toast.LENGTH_SHORT).show()
+            showBugDialog = false
+            if (openWeb) {
+                val title = Uri.encode("[$bugCategory] ${bugNote.take(80).ifBlank { "Android Bug Report" }}")
+                val body = Uri.encode(
+                    "**Device:** ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})\n" +
+                        "**Version:** LogMMO v${BuildConfig.VERSION_NAME}\n" +
+                        "**Category:** $bugCategory\n" +
+                        "**Local Screenshot:** `qa_bugs/shots/$bugId.png`\n\n" +
+                        "### What happened\n${bugNote.ifBlank { "(describe issue)" }}",
+                )
+                val issueUrl = "https://github.com/4cecoder/logmmo/issues/new?title=$title&body=$body"
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(issueUrl))) }
+            }
+        }
 
         LaunchedEffect(engineHandle) {
             if (engineHandle == 0L) return@LaunchedEffect
@@ -212,6 +280,83 @@ class GameActivity : ComponentActivity() {
                         Icon(Icons.Default.Settings, contentDescription = "Settings")
                     }
                 }
+            }
+
+            // Always-accessible 1-tap translucent Bug Report pill (top-center-right, out of thumb zones)
+            Surface(
+                onClick = { openBugReporter() },
+                color = Color(0x99121B36),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .displayCutoutPadding()
+                    .padding(top = 10.dp, end = 64.dp),
+            ) {
+                Text(
+                    text = "BUG",
+                    color = SaiyanGold,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                )
+            }
+
+            if (showBugDialog) {
+                AlertDialog(
+                    onDismissRequest = { showBugDialog = false },
+                    title = { Text("Report Bug (Android)") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            bugSnapshot?.let { snap ->
+                                Image(
+                                    bitmap = snap.asImageBitmap(),
+                                    contentDescription = "Captured frame",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(110.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color.Black),
+                                )
+                            }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                listOf("BUG", "VISUAL", "AUDIO", "UX").forEach { cat ->
+                                    FilterChip(
+                                        selected = bugCategory == cat,
+                                        onClick = { bugCategory = cat },
+                                        label = { Text(cat) },
+                                    )
+                                }
+                            }
+                            OutlinedTextField(
+                                value = bugNote,
+                                onValueChange = { bugNote = it },
+                                label = { Text("What happened?") },
+                                placeholder = { Text("e.g. Gohan didn't land on pad") },
+                                minLines = 2,
+                                maxLines = 4,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = { saveBugReport(openWeb = true) }) {
+                                Text("GitHub")
+                            }
+                            Button(onClick = { saveBugReport(openWeb = false) }) {
+                                Text("Save")
+                            }
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showBugDialog = false }) {
+                            Text("Cancel")
+                        }
+                    },
+                )
             }
 
             if (showFps) {
