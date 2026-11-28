@@ -298,21 +298,20 @@ class GameActivity : ComponentActivity() {
                 }
             }
 
-            // Always-accessible 1-tap translucent Bug Report pill (top-left, cleanly out of the way)
+            // Always-accessible 1-tap translucent Bug Report pill (flush top-left, cleanly out of the way)
             Surface(
                 onClick = { openBugReporter() },
                 color = Color(0x88101830),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(10.dp),
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .displayCutoutPadding()
-                    .padding(top = 8.dp, start = 10.dp),
+                    .padding(top = 6.dp, start = 4.dp),
             ) {
                 Text(
                     text = "BUG",
                     color = SaiyanGold,
                     style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
 
@@ -436,6 +435,9 @@ class GameActivity : ComponentActivity() {
                                     quickTags.forEach { tag ->
                                         Surface(
                                             onClick = {
+                                                if (hapticsEnabled) {
+                                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                                }
                                                 bugNote = if (bugNote.isEmpty()) tag.lowercase() else "$bugNote ${tag.lowercase()}"
                                             },
                                             color = Color(0xFF1E2D52),
@@ -493,13 +495,18 @@ class GameActivity : ComponentActivity() {
                                     }
                                 }
                             }
-                            // Bottom spacebar + clear + instant save row
+                            // Bottom spacebar + clear + instant save row (all with tactile haptics)
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 modifier = Modifier.fillMaxWidth().weight(0.95f),
                             ) {
                                 Surface(
-                                    onClick = { bugNote = "" },
+                                    onClick = {
+                                        if (hapticsEnabled) {
+                                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        }
+                                        bugNote = ""
+                                    },
                                     color = Color(0xFF282238),
                                     shape = RoundedCornerShape(6.dp),
                                     modifier = Modifier.weight(1.2f).fillMaxHeight(),
@@ -509,7 +516,12 @@ class GameActivity : ComponentActivity() {
                                     }
                                 }
                                 Surface(
-                                    onClick = { bugNote += " " },
+                                    onClick = {
+                                        if (hapticsEnabled) {
+                                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        }
+                                        bugNote += " "
+                                    },
                                     color = Color(0xFF1D2C52),
                                     shape = RoundedCornerShape(6.dp),
                                     modifier = Modifier.weight(4.5f).fillMaxHeight(),
@@ -519,7 +531,12 @@ class GameActivity : ComponentActivity() {
                                     }
                                 }
                                 Surface(
-                                    onClick = { saveBugReport(openWeb = false) },
+                                    onClick = {
+                                        if (hapticsEnabled) {
+                                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        }
+                                        saveBugReport(openWeb = false)
+                                    },
                                     color = Color(0xFF22C55E),
                                     shape = RoundedCornerShape(6.dp),
                                     modifier = Modifier.weight(1.6f).fillMaxHeight(),

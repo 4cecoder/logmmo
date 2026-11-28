@@ -579,20 +579,6 @@ private fun UtilityDock(
             hapticsEnabled = hapticsEnabled,
             onToggle = onToggleBit,
         )
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .clickable(onClick = onOpenSettings),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Tune,
-                contentDescription = "Settings",
-                tint = SaiyanGold,
-                modifier = Modifier.size(20.dp),
-            )
-        }
     }
 }
 

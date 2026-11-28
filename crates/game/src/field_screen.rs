@@ -4568,8 +4568,45 @@ impl FieldScene {
         }
         let index = self.state.leader_character()?;
         let character = *self.combat.character(index)?;
-        self.combat
-            .gain_experience(&mut self.stats, character, amount, &mut self.rng)
+        let before_str = self.stats.strength;
+        let before_pow = self.stats.power;
+        let before_end = self.stats.endurance;
+        let before_spd = self.stats.speed;
+        let leveled = self
+            .combat
+            .gain_experience(&mut self.stats, character, amount, &mut self.rng);
+        if leveled.is_some() {
+            // Authentic Buu's Fury level-up: refill HP & Ki to the new maximums.
+            self.stats.hp = self.stats.max_hp;
+            self.stats.ki = self.stats.max_ki;
+        }
+        if let Some(record) = self
+            .state
+            .records
+            .get_mut(usize::from(self.state.active_record))
+        {
+            let mut base = record.stats();
+            base.hp = self.stats.hp;
+            base.max_hp = self.stats.max_hp;
+            base.ki = self.stats.ki;
+            base.max_ki = self.stats.max_ki;
+            base.exp = self.stats.exp;
+            base.stat_points = self.stats.stat_points;
+            base.strength = base
+                .strength
+                .saturating_add(self.stats.strength.saturating_sub(before_str));
+            base.power = base
+                .power
+                .saturating_add(self.stats.power.saturating_sub(before_pow));
+            base.endurance = base
+                .endurance
+                .saturating_add(self.stats.endurance.saturating_sub(before_end));
+            base.speed = base
+                .speed
+                .saturating_add(self.stats.speed.saturating_sub(before_spd));
+            record.set_stats(&base);
+        }
+        leveled
     }
 
     /// The state the cutscene screen runs from: the field's state with the active record's live values
@@ -4870,6 +4907,7 @@ fn sync_live_stats(record: &mut buus_formats::game_state::PlayerRecord, live: &P
     stats.ki = live.ki;
     stats.max_ki = live.max_ki;
     stats.exp = live.exp;
+    stats.stat_points = live.stat_points;
     record.set_stats(&stats);
 }
 
