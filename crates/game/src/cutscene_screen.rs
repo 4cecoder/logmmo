@@ -2272,13 +2272,34 @@ mod tests {
             !field.transformation_busy(),
             "transformation animation must finish before combat starts"
         );
+        // BUG-0027: PKG 125 must bind and walk the real map civilians (204, 180, 294) down to y=232
+        // (and despawn 205 & 181), rather than spawning duplicates at (0,0) and losing them in PKG 128.
+        assert_eq!(field.script_actor_position(204), Some((392, 232)));
+        assert_eq!(field.script_actor_position(180), Some((352, 232)));
+        assert_eq!(field.script_actor_position(294), Some((424, 232)));
+        assert_eq!(field.script_actor_position(205), None);
+        assert_eq!(field.script_actor_position(181), None);
 
-        // Now run PKG 128 (after defeating both robbers) and verify Gohan reverts to base form.
+        // Simulate returning to field after PKG 125 (where clear_duplicate_cutscene_actors runs).
+        field.clear_duplicate_cutscene_actors();
+        assert_eq!(
+            field.script_actor_position(204),
+            Some((392, 232)),
+            "bound crowd NPC 204 must survive clear_duplicate_cutscene_actors"
+        );
+
+        // Now run PKG 128 (after defeating both robbers) and verify:
+        // 1. Gohan reverts to base form.
+        // 2. All three civilians (204, 180, 294) stay present after flag 18 is set and walk back to
+        //    the bank entrance for the "Who was that Gold Fighter?" crowd cutscene.
+        // 3. Videl (slot 286) spawns and enters the scene.
         let mut state_after = field.live_state().clone();
         let _ = state_after.flags.set(16);
         let _ = state_after.flags.set(17);
         assert!(flow.start(128, state_after), "PKG 128 starts");
         let mut reverted_ended = false;
+        let mut saw_all_three_civilians_at_bank = false;
+        let mut saw_videl = false;
         for frame in 0..4000 {
             let bits = if frame % 4 == 0 {
                 buus_formats::input::GameButton::A.mask()
@@ -2287,12 +2308,26 @@ mod tests {
             };
             input.advance(bits);
             let (done, _) = advance(&mut flow, &mut field, &input);
+            if field.script_actor_position(204) == Some((392, 144))
+                && field.script_actor_position(180) == Some((352, 160))
+                && field.script_actor_position(294) == Some((424, 152))
+            {
+                saw_all_three_civilians_at_bank = true;
+            }
+            if field.script_actor_position(286).is_some() {
+                saw_videl = true;
+            }
             if done {
                 reverted_ended = true;
                 break;
             }
         }
         assert!(reverted_ended, "PKG 128 must complete without freezing");
+        assert!(
+            saw_all_three_civilians_at_bank,
+            "all 3 bank civilians (204, 180, 294) must walk back to the bank during PKG 128"
+        );
+        assert!(saw_videl, "Videl (slot 286) must spawn during PKG 128");
         assert_eq!(
             field.transformation.active_form(),
             None,

@@ -559,7 +559,7 @@ pub struct FieldScene {
     /// The bytecode programs of the manifest (activations of kind 4 or more, bytecode zones).
     bytecode: BytecodeTable,
     /// The results of this area's bytecode gates, for the flags they were last taken on.
-    gates: ScriptGates,
+    pub(crate) gates: ScriptGates,
     /// The package zone of the current area the player stands in, if any. The zone fires once per
     /// entry; it is armed again after the player leaves it.
     in_zone: Option<usize>,

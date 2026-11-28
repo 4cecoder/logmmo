@@ -361,11 +361,31 @@ impl FieldScene {
         }
     }
 
-    /// The command list of `slot`: the player's for the player slots (`player_of_slot`), else the
-    /// object the slot names, made when it does not exist yet.
+    /// The command list of `slot`: the player's for the player slots (`player_of_slot`), else an
+    /// existing actor matching `slot`, else an existing live placed map NPC matching
+    /// `SlotBinding::Profile(profile)` (`FUN_08011C70` reverse-order profile lookup on GBA), else
+    /// a newly created script actor for `slot`.
     fn command_list(&mut self, slot: i32) -> &mut CommandList {
         if let Some(player) = player_of_slot(slot).and_then(|index| self.players.get_mut(index)) {
             return &mut player.list;
+        }
+        if buus_formats::object_registry::find_slot(&self.objects, slot).is_none()
+            && let SlotBinding::Profile(profile) = bind_slot(slot)
+            && let Some(index) = self.objects.iter().rposition(|o| {
+                o.placed
+                    && o.visible
+                    && !o.defeated
+                    && o.slot.is_none()
+                    && o.profile == profile
+                    && o.is_present(&self.state, &self.gates)
+            })
+        {
+            self.objects[index].slot = Some(slot);
+            // GBA `activation_raw` is a map-load spawn gate; once a live map NPC is bound into
+            // a cutscene (e.g. Satan City bank robbery civilians 204/180/294 in PKG 125 & 128),
+            // setting its completion flag (flag 18) mid-cutscene must not vanish it on-screen.
+            self.objects[index].gate = None;
+            return &mut self.objects[index].list;
         }
         &mut slot_entry(&mut self.objects, slot, script_actor_for).list
     }

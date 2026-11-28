@@ -3,11 +3,13 @@
 Generated automatically by the in-game `F2` Bug Reporter and `scripts/bugs.py`.
 Agents: run `uv run python scripts/bugs.py fix <BUG-ID> "<resolution>"` to clear an item live in-game.
 
-## Open Bugs (0)
+## Open Bugs (1)
 
-_No open bugs._
+- [ ] **BUG-0029** `[BUG]` Map `(3,20,1)` @ `(122,209)` Tech `6` HP `44/85`
+  - Note: the hurcule museum guy standing on desk ... ughhh
+  - Screenshot: [shots/BUG-0029.png](file:///Users/fource/Games/logmmo/qa_bugs/shots/BUG-0029.png)
 
-## Fixed / Cleared (26)
+## Fixed / Cleared (28)
 
 - [x] **BUG-0001** `[BUG]` can't get to the inventory menu on pc -> _Extracted header+0x04 256-byte palette_remap tables across all 65 palette-shifted profiles in sprite_extract.rs and extract-sprites.rs (a43112c), preserving King Yemma 96x64 multi-OAM sprites_
 - [x] **BUG-0002** `[BUG]` when i open a chest character doesn't raise the item above head like it does in rom -> _Triggered SupplyPickupEffect overhead item-raise celebration (slot 12 + floating glowing item + sparkles) on chest pickups_
@@ -35,3 +37,5 @@ _No open bugs._
 - [x] **BUG-0024** `[BUG]` doesn't change into great sayaiman or something or golden hair idk but scene stops and sprites all freeze idk how to continue and finish the scene -> _Added pending_defeat_queue (VecDeque) so simultaneous scripted fighter defeats (e.g. both Satan City bank robbers killed by Electric Kamehameha -> packages 126 & 127) never drop the second defeat package_
 - [x] **BUG-0025** `[BUG]` freezes when defeating guys at bank -> _Added tick_cutscene_transient_fx() inside step_script_lists() so melee punch frames, screen shake, and defeat burst crosshairs finish cleanly during boss-defeat cutscenes like PKG 128, and added pkg_128_bank_robbers regression test_
 - [x] **BUG-0026** `[BUG]` in cut he supposed to turn supersayain but it freezes and he doesnt -> _Wired accessor 60 scripted form transitions (23=Super Saiyan, 18=Great Saiyaman, 24=Revert to Base) in script_actors.rs + begin_scripted_transform/revert in techniques.rs + cutscene transformation animation stepping & accessor 155 live transform sync; verified with pkg_125_bank_robbery_intro_transforms_gohan_ssj_and_pkg_128_reverts_
+- [x] **BUG-0027** `[BUG]` when defeating the bank robbers no one is there for the next who is that young mannn wowww -> _Implemented GBA FUN_08011C70 reverse-order profile-to-slot binding in FieldScene::command_list(slot) and cleared map-load spawn gate once bound into a cutscene so Satan City bank civilians (204/180/294) walk to y=232 in PKG 125, survive clear_duplicate_cutscene_actors, stay visible after flag 18 in PKG 128, and walk back up to meet Videl (slot 286); verified with pkg_125_bank_robbery_intro_transforms_gohan_ssj_and_pkg_128_reverts_
+- [x] **BUG-0028** `[BUG]` i have one that i found but he wont take it when i say yes i have one for the hurcule museam -> _Dismissed per user request (Hercule Museum exhibits)_

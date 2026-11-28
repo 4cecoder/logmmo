@@ -1,5 +1,5 @@
 {
-  "next_id": 27,
+  "next_id": 30,
   "bugs": [
     {
       "id": "BUG-0001",
@@ -1601,6 +1601,585 @@
       "created_at": 1795868684,
       "fixed_at": 1795869406,
       "resolution": "Wired accessor 60 scripted form transitions (23=Super Saiyan, 18=Great Saiyaman, 24=Revert to Base) in script_actors.rs + begin_scripted_transform/revert in techniques.rs + cutscene transformation animation stepping & accessor 155 live transform sync; verified with pkg_125_bank_robbery_intro_transforms_gohan_ssj_and_pkg_128_reverts"
+    },
+    {
+      "id": "BUG-0027",
+      "status": "fixed",
+      "category": "BUG",
+      "note": "when defeating the bank robbers no one is there for the next who is that young mannn wowww",
+      "screenshot": "shots/BUG-0027.png",
+      "save_snapshot": "saves/BUG-0027.eep",
+      "telemetry": {
+        "screen": "Cutscene",
+        "map": [
+          3,
+          1,
+          1
+        ],
+        "player_pixels": [
+          376,
+          88
+        ],
+        "hp": [
+          44,
+          85
+        ],
+        "ki": [
+          4,
+          85
+        ],
+        "active_technique": 6,
+        "zenie": 500,
+        "player_pose": [
+          0,
+          0
+        ],
+        "object_count": 5,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": [
+          false,
+          false,
+          false
+        ],
+        "details": {
+          "active_cutscene": {
+            "opponent_bar": null,
+            "pending_talk": null,
+            "pending_zone": null,
+            "script_busy": true
+          },
+          "build": {
+            "arch": "aarch64",
+            "os": "macos",
+            "version": "0.1.0-alpha.5"
+          },
+          "camera_and_bounds": {
+            "camera": [
+              263,
+              8
+            ],
+            "map_size": [
+              641,
+              241
+            ]
+          },
+          "leader": {
+            "active_form": "SuperSaiyan",
+            "character_id": 10,
+            "index": 1,
+            "name": "Gohan",
+            "portrait_id": 39,
+            "sprite_profile": 103,
+            "transform_phase": "Idle"
+          },
+          "player_timers": {
+            "bonk_frames": 0,
+            "defeat_active": false,
+            "entry_fade": false,
+            "invuln_frames": 0,
+            "melee_frames": 0,
+            "supply_pickup_id": null
+          },
+          "visible_objects": [
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                208,
+                112
+              ],
+              "profile": 195,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                112,
+                208
+              ],
+              "profile": 171,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 0,
+              "placement": -1,
+              "pos": [
+                0,
+                0
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 1,
+              "placement": -1,
+              "pos": [
+                24,
+                144
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 2,
+              "placement": -1,
+              "pos": [
+                152,
+                128
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": 6,
+              "pos": [
+                69,
+                126
+              ],
+              "profile": 60,
+              "slot": 70
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": 7,
+              "pos": [
+                106,
+                123
+              ],
+              "profile": 225,
+              "slot": 235
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                319,
+                117
+              ],
+              "profile": 194,
+              "slot": 204
+            }
+          ]
+        }
+      },
+      "created_at": 1795869603,
+      "fixed_at": 1795869959,
+      "resolution": "Implemented GBA FUN_08011C70 reverse-order profile-to-slot binding in FieldScene::command_list(slot) and cleared map-load spawn gate once bound into a cutscene so Satan City bank civilians (204/180/294) walk to y=232 in PKG 125, survive clear_duplicate_cutscene_actors, stay visible after flag 18 in PKG 128, and walk back up to meet Videl (slot 286); verified with pkg_125_bank_robbery_intro_transforms_gohan_ssj_and_pkg_128_reverts"
+    },
+    {
+      "id": "BUG-0028",
+      "status": "fixed",
+      "category": "BUG",
+      "note": "i have one that i found but he wont take it when i say yes i have one for the hurcule museam",
+      "screenshot": "shots/BUG-0028.png",
+      "save_snapshot": "saves/BUG-0028.eep",
+      "telemetry": {
+        "screen": "Cutscene",
+        "map": [
+          3,
+          20,
+          1
+        ],
+        "player_pixels": [
+          154,
+          247
+        ],
+        "hp": [
+          44,
+          85
+        ],
+        "ki": [
+          6,
+          85
+        ],
+        "active_technique": 6,
+        "zenie": 500,
+        "player_pose": [
+          1,
+          0
+        ],
+        "object_count": 1,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          true,
+          true
+        ],
+        "details": {
+          "active_cutscene": {
+            "opponent_bar": null,
+            "pending_talk": null,
+            "pending_zone": null,
+            "script_busy": false
+          },
+          "build": {
+            "arch": "aarch64",
+            "os": "macos",
+            "version": "0.1.0-alpha.5"
+          },
+          "camera_and_bounds": {
+            "camera": [
+              42,
+              160
+            ],
+            "map_size": [
+              321,
+              321
+            ]
+          },
+          "leader": {
+            "active_form": null,
+            "character_id": 10,
+            "index": 1,
+            "name": "Gohan",
+            "portrait_id": 39,
+            "sprite_profile": 97,
+            "transform_phase": "Idle"
+          },
+          "player_timers": {
+            "bonk_frames": 0,
+            "defeat_active": false,
+            "entry_fade": false,
+            "invuln_frames": 0,
+            "melee_frames": 0,
+            "supply_pickup_id": null
+          },
+          "visible_objects": [
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                152,
+                208
+              ],
+              "profile": 170,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 0,
+              "placement": -1,
+              "pos": [
+                123,
+                42
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 1,
+              "placement": -1,
+              "pos": [
+                155,
+                44
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 2,
+              "placement": -1,
+              "pos": [
+                72,
+                59
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 3,
+              "placement": -1,
+              "pos": [
+                96,
+                59
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 4,
+              "placement": -1,
+              "pos": [
+                188,
+                44
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 5,
+              "placement": -1,
+              "pos": [
+                118,
+                80
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 6,
+              "placement": -1,
+              "pos": [
+                174,
+                80
+              ],
+              "profile": 0,
+              "slot": null
+            }
+          ]
+        }
+      },
+      "created_at": 1795869729,
+      "fixed_at": 1795869855,
+      "resolution": "Dismissed per user request (Hercule Museum exhibits)"
+    },
+    {
+      "id": "BUG-0029",
+      "status": "open",
+      "category": "BUG",
+      "note": "the hurcule museum guy standing on desk ... ughhh",
+      "screenshot": "shots/BUG-0029.png",
+      "save_snapshot": "saves/BUG-0029.eep",
+      "telemetry": {
+        "screen": "Field",
+        "map": [
+          3,
+          20,
+          1
+        ],
+        "player_pixels": [
+          122,
+          209
+        ],
+        "hp": [
+          44,
+          85
+        ],
+        "ki": [
+          38,
+          85
+        ],
+        "active_technique": 6,
+        "zenie": 500,
+        "player_pose": [
+          0,
+          0
+        ],
+        "object_count": 1,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          true,
+          true
+        ],
+        "details": {
+          "active_cutscene": {
+            "opponent_bar": null,
+            "pending_talk": null,
+            "pending_zone": null,
+            "script_busy": false
+          },
+          "build": {
+            "arch": "aarch64",
+            "os": "macos",
+            "version": "0.1.0-alpha.5"
+          },
+          "camera_and_bounds": {
+            "camera": [
+              9,
+              128
+            ],
+            "map_size": [
+              321,
+              321
+            ]
+          },
+          "leader": {
+            "active_form": null,
+            "character_id": 10,
+            "index": 1,
+            "name": "Gohan",
+            "portrait_id": 39,
+            "sprite_profile": 97,
+            "transform_phase": "Idle"
+          },
+          "player_timers": {
+            "bonk_frames": 0,
+            "defeat_active": false,
+            "entry_fade": false,
+            "invuln_frames": 0,
+            "melee_frames": 0,
+            "supply_pickup_id": null
+          },
+          "visible_objects": [
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                152,
+                208
+              ],
+              "profile": 170,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 0,
+              "placement": -1,
+              "pos": [
+                123,
+                42
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 1,
+              "placement": -1,
+              "pos": [
+                155,
+                44
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 2,
+              "placement": -1,
+              "pos": [
+                72,
+                59
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 3,
+              "placement": -1,
+              "pos": [
+                96,
+                59
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 4,
+              "placement": -1,
+              "pos": [
+                188,
+                44
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 5,
+              "placement": -1,
+              "pos": [
+                118,
+                80
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 6,
+              "placement": -1,
+              "pos": [
+                174,
+                80
+              ],
+              "profile": 0,
+              "slot": null
+            }
+          ]
+        }
+      },
+      "created_at": 1795869929
     }
   ]
 }
