@@ -5,11 +5,11 @@ Agents: run `uv run python scripts/bugs.py fix <BUG-ID> "<resolution>"` to clear
 
 ## Open Bugs (1)
 
-- [ ] **BUG-0019** `[BUG]` Map `(2,8,1)` @ `(264,220)` Tech `7` HP `85/85`
-  - Note: when i walk through any entry transition from one place to another character gets nudged and slid into the next portion of the map relative to where hes going
-  - Screenshot: [shots/BUG-0019.png](file:///Users/fource/Games/logmmo/qa_bugs/shots/BUG-0019.png)
+- [ ] **BUG-0021** `[BUG]` Map `(2,8,1)` @ `(265,415)` Tech `7` HP `85/85`
+  - Note: nimbus just appears and when i get on it doesn't animate with me
+  - Screenshot: [shots/BUG-0021.png](file:///Users/fource/Games/logmmo/qa_bugs/shots/BUG-0021.png)
 
-## Fixed / Cleared (18)
+## Fixed / Cleared (22)
 
 - [x] **BUG-0001** `[BUG]` can't get to the inventory menu on pc -> _Extracted header+0x04 256-byte palette_remap tables across all 65 palette-shifted profiles in sprite_extract.rs and extract-sprites.rs (a43112c), preserving King Yemma 96x64 multi-OAM sprites_
 - [x] **BUG-0002** `[BUG]` when i open a chest character doesn't raise the item above head like it does in rom -> _Triggered SupplyPickupEffect overhead item-raise celebration (slot 12 + floating glowing item + sparkles) on chest pickups_
@@ -29,3 +29,7 @@ Agents: run `uv run python scripts/bugs.py fix <BUG-ID> "<resolution>"` to clear
 - [x] **BUG-0016** `[BUG]` sprites hang around durring picon final cut scene -> _Clipped widescreen compose_viewport margins outside map bounds so off-map GBA staging sprites (e.g. player parked at x=312 and asteroids on narrow 240px map 0,22,1) never bleed into black pillarboxes_
 - [x] **BUG-0017** `[BUG]` more sprites hangin around dont know where we are supposed ot be in the flow of the game state -> _Clipped widescreen compose_viewport pillarbox/letterbox margins outside map bounds so off-screen cutscene staging actors stay hidden matching GBA hardware_
 - [x] **BUG-0018** `[BUG]` goku is shown although now it switched to gohon straight after the picon fight -> _Wired Pause Status tab portrait and fighter name dynamically from active leader (leader_portrait_id + leader_character_name) and cleared active transformation on leader switch (Goku -> Gohan)_
+- [x] **BUG-0019** `[BUG]` when i walk through any entry transition from one place to another character gets nudged and slid into the next portion of the map relative to where hes going -> _Added collision-safe can_place check and walk-cycle animation to fade_walk_tick on entry transitions_
+- [x] **BUG-0020** `[BUG]` mo, -> _Duplicate report of BUG-0021 (Nimbus animation tracked in BUG-0021)_
+- [x] **BUG-0022** `[BUG]` somehow instantly gets most of my health taken without seeing a proper hit animation on player and player reads instead of death animation -> _Switched defeat knockdown and player damage flinch to BONK_SLOT=9 (instead of Gohan's reading-book slot 8) and added GBA invulnerability blink during invuln_frames_
+- [x] **BUG-0023** `[BUG]` i cant hit the bazooka guy -> _Allowed ObjectRole::Unknown FieldObjects with HP counters (e.g. Bazooka enemy type 75 in 2,14,1) to spawn as hittable enemies_

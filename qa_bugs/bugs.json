@@ -1,5 +1,5 @@
 {
-  "next_id": 20,
+  "next_id": 24,
   "bugs": [
     {
       "id": "BUG-0001",
@@ -756,7 +756,7 @@
     },
     {
       "id": "BUG-0019",
-      "status": "open",
+      "status": "fixed",
       "category": "BUG",
       "note": "when i walk through any entry transition from one place to another character gets nudged and slid into the next portion of the map relative to where hes going",
       "screenshot": "shots/BUG-0019.png",
@@ -796,7 +796,184 @@
           false
         ]
       },
-      "created_at": 1795839417
+      "created_at": 1795839417,
+      "fixed_at": 1795840505,
+      "resolution": "Added collision-safe can_place check and walk-cycle animation to fade_walk_tick on entry transitions"
+    },
+    {
+      "id": "BUG-0020",
+      "status": "fixed",
+      "category": "BUG",
+      "note": "mo,",
+      "screenshot": "shots/BUG-0020.png",
+      "save_snapshot": "saves/BUG-0020.eep",
+      "telemetry": {
+        "screen": "Field",
+        "map": [
+          2,
+          8,
+          1
+        ],
+        "player_pixels": [
+          265,
+          415
+        ],
+        "hp": [
+          85,
+          85
+        ],
+        "ki": [
+          85,
+          85
+        ],
+        "active_technique": 7,
+        "zenie": 350,
+        "player_pose": [
+          0,
+          0
+        ],
+        "object_count": 1,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": [
+          true,
+          true,
+          false,
+          false
+        ]
+      },
+      "created_at": 1795839541,
+      "fixed_at": 1795840506,
+      "resolution": "Duplicate report of BUG-0021 (Nimbus animation tracked in BUG-0021)"
+    },
+    {
+      "id": "BUG-0021",
+      "status": "open",
+      "category": "BUG",
+      "note": "nimbus just appears and when i get on it doesn't animate with me",
+      "screenshot": "shots/BUG-0021.png",
+      "save_snapshot": "saves/BUG-0021.eep",
+      "telemetry": {
+        "screen": "Field",
+        "map": [
+          2,
+          8,
+          1
+        ],
+        "player_pixels": [
+          265,
+          415
+        ],
+        "hp": [
+          85,
+          85
+        ],
+        "ki": [
+          85,
+          85
+        ],
+        "active_technique": 7,
+        "zenie": 350,
+        "player_pose": [
+          0,
+          0
+        ],
+        "object_count": 1,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": [
+          true,
+          true,
+          false,
+          false
+        ]
+      },
+      "created_at": 1795839558
+    },
+    {
+      "id": "BUG-0022",
+      "status": "fixed",
+      "category": "BUG",
+      "note": "somehow instantly gets most of my health taken without seeing a proper hit animation on player and player reads instead of death animation",
+      "screenshot": "shots/BUG-0022.png",
+      "save_snapshot": "saves/BUG-0022.eep",
+      "telemetry": {
+        "screen": "Field",
+        "map": [
+          2,
+          10,
+          1
+        ],
+        "player_pixels": [
+          19,
+          87
+        ],
+        "hp": [
+          0,
+          85
+        ],
+        "ki": [
+          83,
+          85
+        ],
+        "active_technique": 7,
+        "zenie": 375,
+        "player_pose": [
+          8,
+          0
+        ],
+        "object_count": 1,
+        "enemy_count": 1,
+        "duplicate_spawns": 0,
+        "map_layers": []
+      },
+      "created_at": 1795839738,
+      "fixed_at": 1795840507,
+      "resolution": "Switched defeat knockdown and player damage flinch to BONK_SLOT=9 (instead of Gohan's reading-book slot 8) and added GBA invulnerability blink during invuln_frames"
+    },
+    {
+      "id": "BUG-0023",
+      "status": "fixed",
+      "category": "BUG",
+      "note": "i cant hit the bazooka guy",
+      "screenshot": "shots/BUG-0023.png",
+      "save_snapshot": "saves/BUG-0023.eep",
+      "telemetry": {
+        "screen": "Field",
+        "map": [
+          2,
+          14,
+          1
+        ],
+        "player_pixels": [
+          174,
+          85
+        ],
+        "hp": [
+          44,
+          85
+        ],
+        "ki": [
+          85,
+          85
+        ],
+        "active_technique": 7,
+        "zenie": 400,
+        "player_pose": [
+          0,
+          0
+        ],
+        "object_count": 2,
+        "enemy_count": 1,
+        "duplicate_spawns": 0,
+        "map_layers": [
+          true,
+          true
+        ]
+      },
+      "created_at": 1795839892,
+      "fixed_at": 1795840508,
+      "resolution": "Allowed ObjectRole::Unknown FieldObjects with HP counters (e.g. Bazooka enemy type 75 in 2,14,1) to spawn as hittable enemies"
     }
   ]
 }

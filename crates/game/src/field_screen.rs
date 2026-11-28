@@ -2063,10 +2063,11 @@ impl FieldScene {
     fn current_player_pose(&self) -> (usize, usize) {
         match &self.defeat {
             Some(sequence) => (
-                FAINT_SLOT,
-                usize::from(((256u16.saturating_sub(sequence.brightness())) / 40).min(3)),
+                BONK_SLOT,
+                usize::from(((256u16.saturating_sub(sequence.brightness())) / 80).min(2)),
             ),
             None if self.supply_pickup.is_some() => (PICKUP_CELEBRATE_SLOT, 0),
+            None if self.invuln_frames >= 28 => (BONK_SLOT, 0),
             None if matches!(self.transformation.phase(), TransformPhase::Charging { .. }) => {
                 let TransformPhase::Charging { frame, .. } = self.transformation.phase() else {
                     unreachable!()
@@ -2182,8 +2183,20 @@ impl FieldScene {
             LEFT => (-FADE_WALK_STEP, 0),
             _ => (FADE_WALK_STEP, 0),
         };
-        self.position.x += dx;
-        self.position.y += dy;
+        let next = PlayerPosition {
+            x: self.position.x + dx,
+            y: self.position.y + dy,
+            ..self.position
+        };
+        if buus_formats::field_movement::can_place(next, HITBOX, &self.collision) {
+            self.position = next;
+            self.walking = true;
+            self.walk_ticks += 1;
+            if self.walk_ticks >= WALK_CYCLE_TICKS {
+                self.walk_ticks = 0;
+                self.walk_index = (self.walk_index + 1) % WALK_CYCLE.len();
+            }
+        }
         self.camera.follow(self.position.x, self.position.y);
     }
 
@@ -3066,7 +3079,11 @@ impl FieldScene {
         } else {
             None
         };
+        let blink_hide = self.invuln_frames > 0
+            && self.defeat.is_none()
+            && (self.invuln_frames / 3).is_multiple_of(2);
         if let Some(player) = player
+            && !blink_hide
             && (player_x != 0 || player_y != 0)
         {
             sprites.push((player_x, player_y, player));
@@ -4234,7 +4251,11 @@ impl FieldScene {
                 sprites.push((x, y, frame));
             }
         }
+        let blink_hide = self.invuln_frames > 0
+            && self.defeat.is_none()
+            && (self.invuln_frames / 3).is_multiple_of(2);
         if let Some(player) = player
+            && !blink_hide
             && (player_x != 0 || player_y != 0)
         {
             sprites.push((player_x, player_y, player));
@@ -4635,7 +4656,9 @@ fn placed_object(
     let role = object_roles.role_for_spawn(spawn);
     let enemy = type_index
         .and_then(|index| object_records.get(usize::from(index)))
-        .filter(|record| role == ObjectRole::Enemy && record.has_counter())
+        .filter(|record| {
+            matches!(role, ObjectRole::Enemy | ObjectRole::Unknown) && record.has_counter()
+        })
         .and_then(|record| {
             EnemyState::spawn(record.counter_max).map(|state| (state, record.stats))
         });
