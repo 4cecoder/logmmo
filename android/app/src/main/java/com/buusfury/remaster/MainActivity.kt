@@ -72,6 +72,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleIncomingDeepLink(intent)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -113,6 +114,56 @@ class MainActivity : ComponentActivity() {
                         startActivity(Intent(this, GameActivity::class.java))
                     },
                 )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingDeepLink(intent)
+    }
+
+    /** Silently consumes `logmmo://auth/callback?...` and `logmmo://coop/join?code=...` handoffs. */
+    private fun handleIncomingDeepLink(intent: Intent?) {
+        val uri = intent?.data ?: return
+        if (uri.scheme != "logmmo") return
+        val host = uri.host.orEmpty()
+        val handoffFile = java.io.File(filesDir, "handoff.json")
+        runCatching {
+            val obj = if (handoffFile.isFile) {
+                org.json.JSONObject(handoffFile.readText())
+            } else {
+                org.json.JSONObject()
+            }
+            when (host) {
+                "auth" -> {
+                    uri.getQueryParameter("code")?.let { obj.put("discord_code", it) }
+                    uri.getQueryParameter("state")?.let { obj.put("discord_state", it) }
+                    obj.put("auth_received_at", System.currentTimeMillis())
+                    handoffFile.writeText(obj.toString())
+                    android.widget.Toast.makeText(
+                        this,
+                        "Discord login handed off to LogMMO!",
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                }
+                "coop" -> {
+                    val roomCode = uri.getQueryParameter("code")?.trim()?.uppercase().orEmpty()
+                    if (roomCode.isNotEmpty()) {
+                        obj.put("coop_room_code", roomCode)
+                        obj.put("coop_received_at", System.currentTimeMillis())
+                        handoffFile.writeText(obj.toString())
+                        android.widget.Toast.makeText(
+                            this,
+                            "Joining Co-Op Room $roomCode...",
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                        if (viewModel.uiState.value.assetsReady) {
+                            startActivity(Intent(this, GameActivity::class.java))
+                        }
+                    }
+                }
             }
         }
     }
