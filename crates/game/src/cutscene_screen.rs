@@ -2640,5 +2640,16 @@ mod tests {
             field.live_state().flags.get(398).unwrap_or(false),
             "West City visit flag 398 must be set on landing"
         );
+        // BUG-0042: verify accessor 69 (0x45) glides Gohan smoothly down from the sky staging
+        // point (416, 264) onto West City's World Map pad (416, 360).
+        for _ in 0..80 {
+            idle_input.advance(0);
+            field.step(&idle_input);
+        }
+        assert_eq!(
+            field.player_pixels(),
+            (416, 360),
+            "BUG-0042: Gohan must glide down onto West City's World Map pad (416, 360)"
+        );
     }
 }

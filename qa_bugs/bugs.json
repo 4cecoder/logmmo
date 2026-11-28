@@ -1,5 +1,5 @@
 {
-  "next_id": 42,
+  "next_id": 43,
   "bugs": [
     {
       "id": "BUG-0001",
@@ -4226,6 +4226,158 @@
       "created_at": 1795897047,
       "fixed_at": 1795897497,
       "resolution": "Switched World Map (0,50,1) player animation in field_screen.rs::current_player_pose to authentic ROM flight slots (13=Hover, 14=Horizontal DBZ Cruise Flight, 15=Boost Flight) visually verified on Gohan profile 97"
+    },
+    {
+      "id": "BUG-0042",
+      "status": "fixed",
+      "category": "BUG",
+      "note": "gohan doesn't land back on pad",
+      "screenshot": "shots/BUG-0042.png",
+      "save_snapshot": "saves/BUG-0042.eep",
+      "telemetry": {
+        "screen": "Field",
+        "map": [
+          3,
+          1,
+          1
+        ],
+        "player_pixels": [
+          32,
+          56
+        ],
+        "hp": [
+          80,
+          85
+        ],
+        "ki": [
+          85,
+          85
+        ],
+        "active_technique": 6,
+        "zenie": 150,
+        "player_pose": [
+          0,
+          0
+        ],
+        "object_count": 2,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": [
+          false,
+          true,
+          false
+        ],
+        "details": {
+          "active_cutscene": {
+            "opponent_bar": null,
+            "pending_talk": null,
+            "pending_zone": null,
+            "script_busy": false
+          },
+          "build": {
+            "arch": "aarch64",
+            "os": "macos",
+            "version": "0.1.0-alpha.5"
+          },
+          "camera_and_bounds": {
+            "camera": [
+              0,
+              0
+            ],
+            "map_size": [
+              641,
+              241
+            ]
+          },
+          "leader": {
+            "active_form": null,
+            "character_id": 10,
+            "index": 1,
+            "name": "Gohan",
+            "portrait_id": 39,
+            "sprite_profile": 97,
+            "transform_phase": "Idle"
+          },
+          "player_timers": {
+            "bonk_frames": 0,
+            "defeat_active": false,
+            "entry_fade": false,
+            "invuln_frames": 0,
+            "melee_frames": 0,
+            "supply_pickup_id": null
+          },
+          "visible_objects": [
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                208,
+                112
+              ],
+              "profile": 195,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                112,
+                208
+              ],
+              "profile": 171,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 0,
+              "placement": -1,
+              "pos": [
+                0,
+                0
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 1,
+              "placement": -1,
+              "pos": [
+                24,
+                144
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 2,
+              "placement": -1,
+              "pos": [
+                152,
+                128
+              ],
+              "profile": 0,
+              "slot": null
+            }
+          ]
+        }
+      },
+      "created_at": 1795897936,
+      "fixed_at": 1795898749,
+      "resolution": "Wired accessor 69 (0x45) on player slots in script_actors.rs to glide Gohan down at 4 px/frame from sky staging onto the exact World Map Circle pad (32,160 Hercule City / 416,360 West City), and switched horizontal/ascending World Map flight to prone slot 16 (S16) + downward prone slot 14 (S14); E2E verified"
     }
   ]
 }

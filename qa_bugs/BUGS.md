@@ -7,7 +7,7 @@ Agents: run `uv run python scripts/bugs.py fix <BUG-ID> "<resolution>"` to clear
 
 _No open bugs._
 
-## Fixed / Cleared (41)
+## Fixed / Cleared (42)
 
 - [x] **BUG-0001** `[BUG]` can't get to the inventory menu on pc -> _Extracted header+0x04 256-byte palette_remap tables across all 65 palette-shifted profiles in sprite_extract.rs and extract-sprites.rs (a43112c), preserving King Yemma 96x64 multi-OAM sprites_
 - [x] **BUG-0002** `[BUG]` when i open a chest character doesn't raise the item above head like it does in rom -> _Triggered SupplyPickupEffect overhead item-raise celebration (slot 12 + floating glowing item + sparkles) on chest pickups_
@@ -50,3 +50,4 @@ _No open bugs._
 - [x] **BUG-0039** `[BUG]` overworld not completed yet our understanding of the overworld engine needs more work and development -> _Extracted all 14x10 (448x320) 8bpp affine World Map ground chunks from comp 2 (0x082AC500) via extract-world-map, rendered full 16:9 Earth continents/cities/oceans in field_view.rs, reset PlayerActor lists on FieldScene::warp so takeoff spawns at exact city overworld coords, enabled 3584x2560 free flight + live Earth minimap & landing beacon in field_screen.rs; E2E verified takeoff from Satan City (3,1,1) -> World Map (0,50,1) -> West City (4,1,1) landing + flag 398_
 - [x] **BUG-0040** `[BUG]` gohan doesn't switch to flying animation and the sky gets taken out completely ... weird feeling... we used to have that feeling of 2.5d -> _Restored true 2.5D Perspective Horizon & DBZ Daylight Sky on World Map (0,50,1) in field_view.rs with cerulean sky dome, distant horizon cloud bank, smooth bilinear perspective Earth plane, atmospheric horizon fog, and 2.5D-projected landing beacons & airborne shadow_
 - [x] **BUG-0041** `[BUG]` gohan just walking on air not flight position although the bounce is there making it look cool -> _Switched World Map (0,50,1) player animation in field_screen.rs::current_player_pose to authentic ROM flight slots (13=Hover, 14=Horizontal DBZ Cruise Flight, 15=Boost Flight) visually verified on Gohan profile 97_
+- [x] **BUG-0042** `[BUG]` gohan doesn't land back on pad -> _Wired accessor 69 (0x45) on player slots in script_actors.rs to glide Gohan down at 4 px/frame from sky staging onto the exact World Map Circle pad (32,160 Hercule City / 416,360 West City), and switched horizontal/ascending World Map flight to prone slot 16 (S16) + downward prone slot 14 (S14); E2E verified_

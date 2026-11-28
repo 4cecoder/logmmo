@@ -222,11 +222,12 @@ const PICKUP_CELEBRATE_SLOT: usize = 12;
 const TRANSFORM_SLOT: usize = 10;
 /// Exact GBA ROM Super Saiyan revert / power-down animation slot (slot 11 on SSJ profiles).
 const REVERT_SLOT: usize = 11;
-/// GBA World Map flight poses (visually verified on Gohan profile 97):
-/// `13` = upright airborne hover, `14` = horizontal DBZ cruise flight, `15` = forward boost flight.
+/// GBA World Map flight poses (visually verified across all 4 directions on Gohan profile 97):
+/// `13` = upright hover, `14` = prone flying toward camera (DOWN), `16` = prone horizontal
+/// Superman flight (LEFT/RIGHT) & ascending flight (UP).
 const FLY_HOVER_SLOT: usize = 13;
-const FLY_CRUISE_SLOT: usize = 14;
-const FLY_BOOST_SLOT: usize = 15;
+const FLY_DOWN_SLOT: usize = 14;
+const FLY_PRONE_SLOT: usize = 16;
 /// Power-up transformation aura burst SFX bank entry (`sfx_045.wav`).
 const TRANSFORM_SFX: usize = 45;
 /// Minimum pixel separation between active enemies so chasing enemies fan out instead of clumping.
@@ -1708,6 +1709,12 @@ impl FieldScene {
     fn run_program_bytes(&mut self, bytes: &[u8]) {
         let run = bytecode::run_program(&self.sequences, self.state.clone(), bytes);
         if !run.is_inline() {
+            // Cancel any A-button melee punch/swing that started on the same frame as an
+            // interactable zone (World Map Circle pad, chest, chalkboard, NPC trigger).
+            self.punch = None;
+            self.sword = None;
+            self.melee_frames = 0;
+            self.pending_sfx.clear();
             self.pending_zone_program = Some(bytes.to_vec());
             return;
         }
@@ -2290,12 +2297,12 @@ impl FieldScene {
                 && self.key.area_id == buus_formats::world_map::WORLD_MAP_AREA_ID =>
             {
                 let frame = usize::try_from((self.anim_tick / 8) % 2).unwrap_or(0);
-                if self.running && self.walking {
-                    (FLY_BOOST_SLOT, frame)
-                } else if self.walking {
-                    (FLY_CRUISE_SLOT, frame)
-                } else {
+                if !self.walking {
                     (FLY_HOVER_SLOT, frame)
+                } else if self.direction == DOWN {
+                    (FLY_DOWN_SLOT, frame)
+                } else {
+                    (FLY_PRONE_SLOT, frame)
                 }
             }
             None if self.running && self.walking => (RUN_SLOT, WALK_CYCLE[self.walk_index]),

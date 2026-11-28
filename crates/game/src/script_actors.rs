@@ -343,7 +343,17 @@ impl FieldScene {
                 slot: Some(slot),
                 values,
             } => {
-                if let Some(obj) = self.objects.iter_mut().find(|o| o.slot == Some(*slot)) {
+                // Accessor 69 (`0x45`, `cmd_make_0x40_obj`): on World Map landings (e.g. Hercule
+                // City `0x080731F4` `[0, 32, 160, 25]`, West City `0x08073170` `[0, 416, 360, 25]`),
+                // glides the player smoothly from their sky drop-in staging point down onto the
+                // blue World Map Circle pad (`BUG-0042`).
+                if player_of_slot(*slot).is_some() && values.len() == 3 {
+                    // `values[2]` is duration in frames (e.g. `25` for a 96px descent), whereas
+                    // `Command::walk_unposed` takes speed in % of 1 px/frame (`400` = 4 px/frame).
+                    let glide_speed = 400;
+                    self.command_list(*slot)
+                        .append(73, &[values[0], values[1], glide_speed])
+                } else if let Some(obj) = self.objects.iter_mut().find(|o| o.slot == Some(*slot)) {
                     if let Some(&first) = values.first() {
                         if first == 0 {
                             obj.visible = false;
