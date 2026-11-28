@@ -17,6 +17,10 @@ use buus_formats::ki_beam::{BIG_BANG_PIECES, KI_BEAM_PIECES, KI_BEAM_VELOCITY, K
 use buus_formats::player_actions::{PROJECTILE_FRAMES, ProjectileFrame, TechniqueProjectile};
 use buus_formats::png::{bgr555_palette, decode_indexed_png};
 use buus_formats::script_effects::{self, EFFECT_FRAME_COUNTS, ScriptEffect};
+use buus_formats::techniques::{
+    SSJ_AURA_OFFSET, SSJ_BURST_OFFSET, TRANSFORM_PEAK_FLASH_FRAMES, TRANSFORM_REVERT_TOTAL_FRAMES,
+    TransformKind, TransformPhase,
+};
 
 use crate::game_text::put_pixel;
 
@@ -39,6 +43,10 @@ pub struct FieldGraphics {
     flame_frames: HashMap<&'static str, Frame>,
     /// The tiles of the script sprite effects, by script value (`assets/sprites/script_effects`).
     script_effect_frames: Vec<Vec<Frame>>,
+    /// Authentic GBA ROM 3-frame spiky golden Super Saiyan Ki aura (`0x08752D28`, 32x32).
+    transform_aura_frames: Vec<Frame>,
+    /// Authentic GBA ROM 7-frame swirling rising golden flame burst (`0x087520D4`, 32x32).
+    transform_burst_frames: Vec<Frame>,
 }
 
 /// Decodes each named frame once from `dir` with the given colours (index 0 transparent).
@@ -126,6 +134,9 @@ impl FieldGraphics {
             &assets.join("sprites").join("script_effects").join("frames"),
             &colours,
         )?;
+        let aura_dir = assets.join("sprites").join("transform_aura");
+        let transform_aura_frames = load_optional_sequence(&aura_dir, "ssj_aura_", 3, &colours);
+        let transform_burst_frames = load_optional_sequence(&aura_dir, "ssj_burst_", 7, &colours);
         Ok(Self {
             hud,
             opponent_bar,
@@ -136,6 +147,8 @@ impl FieldGraphics {
             final_flash_frames,
             flame_frames,
             script_effect_frames,
+            transform_aura_frames,
+            transform_burst_frames,
         })
     }
 
@@ -889,6 +902,401 @@ impl FieldGraphics {
                 hit.x0 - camera.0,
                 hit.y0 - camera.1,
             );
+        }
+    }
+
+    /// Draws the authentic GBA golden Super Saiyan Ki aura behind the player sprite.
+    ///
+    /// Uses the ROM-extracted 32x32 spiky golden aura (`0x08752D28`) and 7-frame swirling rising
+    /// golden flame burst (`0x087520D4`) when present in `assets/sprites/transform_aura/`, with a
+    /// crisp pixel-art flame silhouette fallback when running against older carved asset dirs.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_transform_aura_behind_in_viewport(
+        &self,
+        frame: &mut [u8],
+        viewport: FieldViewport,
+        active_form: Option<TransformKind>,
+        phase: TransformPhase,
+        anim_tick: u32,
+        player_x: i32,
+        player_y: i32,
+        camera: (i32, i32),
+    ) {
+        let sx = player_x - camera.0 + 8;
+        // Player sprites have `offset_y = -24` with height 32, so feet sit at `player_y + 6`.
+        let sy = player_y - camera.1 + 6;
+        let aura_idx = ((anim_tick / 3) as usize) % 3;
+
+        match phase {
+            TransformPhase::Charging {
+                target,
+                frame: f,
+                ..
+            } => {
+                // Rising 7-frame swirling golden flame pillar (`0x087520D4`) + flaring spiky aura.
+                let burst_idx = (usize::from(f) * 7 / 24).min(6);
+                let alpha = (140u16 + (f * 115 / 24)).min(255) as u8;
+                let tint = transform_aura_tint(target);
+                if let Some(img) = self.transform_aura_frames.get(aura_idx) {
+                    blit_frame_tinted_alpha_in_viewport(
+                        frame,
+                        viewport,
+                        img,
+                        sx - SSJ_AURA_OFFSET.0,
+                        sy - SSJ_AURA_OFFSET.1,
+                        tint,
+                        alpha,
+                    );
+                } else {
+                    draw_fallback_spiky_aura(frame, viewport, sx, sy, aura_idx, tint, alpha);
+                }
+                if let Some(burst) = self.transform_burst_frames.get(burst_idx) {
+                    blit_frame_tinted_alpha_in_viewport(
+                        frame,
+                        viewport,
+                        burst,
+                        sx - SSJ_BURST_OFFSET.0,
+                        sy - SSJ_BURST_OFFSET.1,
+                        tint,
+                        alpha,
+                    );
+                }
+            }
+            TransformPhase::PeakFlash { target, frame: f } => {
+                let tint = transform_aura_tint(target);
+                if let Some(img) = self.transform_aura_frames.get(aura_idx) {
+                    blit_frame_tinted_alpha_in_viewport(
+                        frame,
+                        viewport,
+                        img,
+                        sx - SSJ_AURA_OFFSET.0,
+                        sy - SSJ_AURA_OFFSET.1,
+                        tint,
+                        255,
+                    );
+                } else {
+                    draw_fallback_spiky_aura(frame, viewport, sx, sy, aura_idx, tint, 255);
+                }
+                let burst_idx = (3 + (usize::from(f) / 3)).min(6);
+                if let Some(burst) = self.transform_burst_frames.get(burst_idx) {
+                    blit_frame_tinted_alpha_in_viewport(
+                        frame,
+                        viewport,
+                        burst,
+                        sx - SSJ_BURST_OFFSET.0,
+                        sy - SSJ_BURST_OFFSET.1,
+                        [255, 255, 224],
+                        230,
+                    );
+                }
+            }
+            TransformPhase::Settle { target, frame: f } => {
+                let tint = transform_aura_tint(target);
+                let alpha = 240u8.saturating_sub((f as u8).saturating_mul(10));
+                if let Some(img) = self.transform_aura_frames.get(aura_idx) {
+                    blit_frame_tinted_alpha_in_viewport(
+                        frame,
+                        viewport,
+                        img,
+                        sx - SSJ_AURA_OFFSET.0,
+                        sy - SSJ_AURA_OFFSET.1,
+                        tint,
+                        alpha,
+                    );
+                } else {
+                    draw_fallback_spiky_aura(frame, viewport, sx, sy, aura_idx, tint, alpha);
+                }
+            }
+            TransformPhase::Reverting { from, frame: f } => {
+                let remaining = TRANSFORM_REVERT_TOTAL_FRAMES.saturating_sub(f);
+                let alpha = ((u32::from(remaining) * 180) / u32::from(TRANSFORM_REVERT_TOTAL_FRAMES))
+                    .min(180) as u8;
+                let tint = transform_aura_tint(from);
+                if alpha > 8 {
+                    if let Some(img) = self.transform_aura_frames.get(aura_idx) {
+                        blit_frame_tinted_alpha_in_viewport(
+                            frame,
+                            viewport,
+                            img,
+                            sx - SSJ_AURA_OFFSET.0,
+                            sy - SSJ_AURA_OFFSET.1,
+                            tint,
+                            alpha,
+                        );
+                    } else {
+                        draw_fallback_spiky_aura(frame, viewport, sx, sy, aura_idx, tint, alpha);
+                    }
+                }
+            }
+            TransformPhase::Idle => {
+                let Some(form) = active_form else {
+                    return;
+                };
+                // Subtle pulsing SSJ aura behind the character while transformed.
+                let pulse = (anim_tick / 4).is_multiple_of(2);
+                let alpha = match form {
+                    TransformKind::SuperSaiyan => if pulse { 148 } else { 112 },
+                    TransformKind::SuperSaiyan3 => if pulse { 188 } else { 144 },
+                    TransformKind::FusionDance => if pulse { 156 } else { 116 },
+                    TransformKind::GreatSaiyaman => if pulse { 92 } else { 64 },
+                };
+                let tint = transform_aura_tint(form);
+                if let Some(img) = self.transform_aura_frames.get(aura_idx) {
+                    blit_frame_tinted_alpha_in_viewport(
+                        frame,
+                        viewport,
+                        img,
+                        sx - SSJ_AURA_OFFSET.0,
+                        sy - SSJ_AURA_OFFSET.1,
+                        tint,
+                        alpha,
+                    );
+                } else {
+                    draw_fallback_spiky_aura(frame, viewport, sx, sy, aura_idx, tint, alpha);
+                }
+            }
+        }
+    }
+
+    /// Draws foreground Super Saiyan transformation VFX (peak golden-white flash burst, rising
+    /// Ki sparks, SSJ3 electric lightning arcs, and revert flash fade) in front of the player.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_transform_overlay_in_viewport(
+        &self,
+        frame: &mut [u8],
+        viewport: FieldViewport,
+        active_form: Option<TransformKind>,
+        phase: TransformPhase,
+        anim_tick: u32,
+        player_x: i32,
+        player_y: i32,
+        camera: (i32, i32),
+    ) {
+        let sx = player_x - camera.0 + 8;
+        // Center of the 32px-tall player sprite (`top = player_y - 24`, `feet = player_y + 6`).
+        let sy = player_y - camera.1 - 8;
+
+        match phase {
+            TransformPhase::Charging { frame: f, .. } => {
+                // Rising golden Ki sparks building up around the character.
+                let rise = (i32::from(f) * 2) % 24;
+                blend_px(frame, viewport, sx - 11, sy + 8 - rise, [255, 248, 168, 220]);
+                blend_px(frame, viewport, sx - 11, sy + 9 - rise, [255, 212, 48, 180]);
+                blend_px(frame, viewport, sx + 10, sy + 12 - ((rise + 9) % 24), [255, 248, 168, 220]);
+                blend_px(frame, viewport, sx + 10, sy + 13 - ((rise + 9) % 24), [255, 212, 48, 180]);
+                // Pre-peak inner golden glow as charge approaches frame 24.
+                if f >= 16 {
+                    let a = (((f - 16) * 140) / 8).min(140) as u8;
+                    draw_soft_disc(frame, viewport, sx, sy, 14, [255, 244, 156, a]);
+                }
+            }
+            TransformPhase::PeakFlash { target, frame: f } => {
+                // Blinding golden-white flash burst that peaks at frame 0..3 and smoothly dissipates.
+                let rem = TRANSFORM_PEAK_FLASH_FRAMES.saturating_sub(f);
+                let flash_alpha =
+                    ((u32::from(rem) * 220) / u32::from(TRANSFORM_PEAK_FLASH_FRAMES)).min(220)
+                        as u8;
+                let radius = 14 + i32::from(f) * 2;
+                let core_color = match target {
+                    TransformKind::SuperSaiyan3 => [232, 248, 255, flash_alpha],
+                    TransformKind::GreatSaiyaman => [216, 255, 228, flash_alpha],
+                    _ => [255, 252, 208, flash_alpha],
+                };
+                draw_soft_disc(frame, viewport, sx, sy, radius, core_color);
+                // Crisp lightning burst rays radiating out on peak frames.
+                if f < 8 {
+                    let bolt = [255, 255, 240, 235];
+                    for step in 6..18 {
+                        let jitter = if (step + i32::from(f)) % 3 == 0 { 1 } else { 0 };
+                        blend_px(frame, viewport, sx - step, sy - step / 2 + jitter, bolt);
+                        blend_px(frame, viewport, sx + step, sy - step / 2 - jitter, bolt);
+                        blend_px(frame, viewport, sx - step + jitter, sy + step / 3, bolt);
+                        blend_px(frame, viewport, sx + step - jitter, sy + step / 3, bolt);
+                    }
+                }
+            }
+            TransformPhase::Settle { .. } => {
+                let spark_y = sy + 6 - ((anim_tick as i32 * 2) % 18);
+                blend_px(frame, viewport, sx - 10, spark_y, [255, 252, 196, 210]);
+                blend_px(frame, viewport, sx + 9, spark_y + 4, [255, 252, 196, 210]);
+            }
+            TransformPhase::Reverting { frame: f, .. } => {
+                // Clean golden-white flash peaking at swap frame 8, then fading to Base.
+                let dist = (i32::from(f) - 8).abs();
+                let a = (170 - dist * 18).clamp(0, 170) as u8;
+                if a > 0 {
+                    draw_soft_disc(frame, viewport, sx, sy, 14 - dist / 2, [255, 250, 216, a]);
+                }
+            }
+            TransformPhase::Idle => {
+                let Some(form) = active_form else {
+                    return;
+                };
+                // Subtle rising Ki sparks (plus electric arcs for SSJ3).
+                let spark_y = sy + 6 - ((anim_tick as i32 * 2) % 18);
+                let spark = match form {
+                    TransformKind::GreatSaiyaman => [196, 255, 216, 180],
+                    _ => [255, 250, 176, 196],
+                };
+                blend_px(frame, viewport, sx - 10, spark_y, spark);
+                blend_px(frame, viewport, sx + 9, spark_y + 5, spark);
+                if form == TransformKind::SuperSaiyan3 && (anim_tick / 3).is_multiple_of(2) {
+                    let arc = [184, 244, 255, 230];
+                    for dx in 0..5 {
+                        let dy = if dx % 2 == 0 { 0 } else { 1 };
+                        blend_px(frame, viewport, sx - 13 + dx, sy - 4 + dy, arc);
+                        blend_px(frame, viewport, sx + 8 + dx, sy + 2 - dy, arc);
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn load_optional_sequence(
+    dir: &Path,
+    prefix: &str,
+    count: usize,
+    colours: &[[u8; 3]],
+) -> Vec<Frame> {
+    let mut out = Vec::with_capacity(count);
+    for idx in 0..count {
+        let path = dir.join(format!("{prefix}{idx}.png"));
+        let Ok(bytes) = fs::read(&path) else {
+            return Vec::new();
+        };
+        let Ok(decoded) = decode_indexed_png(&bytes) else {
+            return Vec::new();
+        };
+        let rgba = decoded
+            .pixels
+            .iter()
+            .map(|&index| match (index, colours.get(usize::from(index))) {
+                (0, _) | (_, None) => [0, 0, 0, 0],
+                (_, Some([r, g, b])) => [*r, *g, *b, 255],
+            })
+            .collect();
+        out.push(Frame {
+            width: decoded.width as usize,
+            height: decoded.height as usize,
+            rgba,
+        });
+    }
+    out
+}
+
+const fn transform_aura_tint(kind: TransformKind) -> [u8; 3] {
+    match kind {
+        TransformKind::SuperSaiyan => [255, 255, 255],
+        TransformKind::SuperSaiyan3 => [255, 255, 235],
+        TransformKind::GreatSaiyaman => [140, 255, 176],
+        TransformKind::FusionDance => [255, 232, 168],
+    }
+}
+
+fn blend_px(frame: &mut [u8], viewport: FieldViewport, x: i32, y: i32, rgba: [u8; 4]) {
+    let vw = viewport.width as i32;
+    let vh = viewport.height as i32;
+    if !(0..vw).contains(&x) || !(0..vh).contains(&y) || rgba[3] == 0 {
+        return;
+    }
+    let dst = (y as usize * viewport.width as usize + x as usize) * 4;
+    let a = u16::from(rgba[3]);
+    let inv = 255 - a;
+    for ch in 0..3 {
+        frame[dst + ch] = ((u16::from(rgba[ch]) * a + u16::from(frame[dst + ch]) * inv) / 255) as u8;
+    }
+    frame[dst + 3] = 255;
+}
+
+fn blit_frame_tinted_alpha_in_viewport(
+    frame: &mut [u8],
+    viewport: FieldViewport,
+    image: &Frame,
+    left: i32,
+    top: i32,
+    tint: [u8; 3],
+    alpha_scale: u8,
+) {
+    if alpha_scale == 0 {
+        return;
+    }
+    for row in 0..image.height {
+        let y = top + row as i32;
+        for col in 0..image.width {
+            let px = image.rgba[row * image.width + col];
+            if px[3] == 0 {
+                continue;
+            }
+            let r = ((u16::from(px[0]) * u16::from(tint[0])) / 255) as u8;
+            let g = ((u16::from(px[1]) * u16::from(tint[1])) / 255) as u8;
+            let b = ((u16::from(px[2]) * u16::from(tint[2])) / 255) as u8;
+            let a = ((u16::from(px[3]) * u16::from(alpha_scale)) / 255) as u8;
+            blend_px(frame, viewport, left + col as i32, y, [r, g, b, a]);
+        }
+    }
+}
+
+fn draw_soft_disc(
+    frame: &mut [u8],
+    viewport: FieldViewport,
+    cx: i32,
+    cy: i32,
+    radius: i32,
+    rgba: [u8; 4],
+) {
+    if radius <= 0 || rgba[3] == 0 {
+        return;
+    }
+    let r2 = radius * radius;
+    for dy in -radius..=radius {
+        for dx in -radius..=radius {
+            let d2 = dx * dx + dy * dy;
+            if d2 > r2 {
+                continue;
+            }
+            let falloff = ((r2 - d2) * i32::from(rgba[3])) / r2;
+            blend_px(frame, viewport, cx + dx, cy + dy, [rgba[0], rgba[1], rgba[2], falloff as u8]);
+        }
+    }
+}
+
+/// Crisp pixel-art spiky golden flame silhouette fallback when `sprites/transform_aura/` PNGs
+/// are not present in an older carved `assets/` directory.
+fn draw_fallback_spiky_aura(
+    frame: &mut [u8],
+    viewport: FieldViewport,
+    sx: i32,
+    sy: i32,
+    variant: usize,
+    tint: [u8; 3],
+    alpha: u8,
+) {
+    let outer = [
+        ((255u16 * u16::from(tint[0])) / 255) as u8,
+        ((204u16 * u16::from(tint[1])) / 255) as u8,
+        ((32u16 * u16::from(tint[2])) / 255) as u8,
+        alpha,
+    ];
+    let inner = [
+        ((255u16 * u16::from(tint[0])) / 255) as u8,
+        ((248u16 * u16::from(tint[1])) / 255) as u8,
+        ((176u16 * u16::from(tint[2])) / 255) as u8,
+        alpha,
+    ];
+    for dy in -28..=0 {
+        // Tapered flame silhouette with spiky flickering peaks along the outer edge.
+        let t = (dy + 28) as f32 / 28.0; // 0 at top tip, 1 at feet
+        let base_half = (13.0 * (1.0 - (1.0 - t) * (1.0 - t) * 0.85)) as i32;
+        let spike = if ((dy + variant as i32 * 3).rem_euclid(5)) == 0 { 2 } else { 0 };
+        let half = (base_half + spike).max(1);
+        for dx in -half..=half {
+            let edge = half - dx.abs();
+            if edge <= 2 {
+                blend_px(frame, viewport, sx + dx, sy + dy, outer);
+            } else if edge <= 4 {
+                blend_px(frame, viewport, sx + dx, sy + dy, inner);
+            }
         }
     }
 }

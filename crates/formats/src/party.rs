@@ -14,6 +14,7 @@
 use crate::actor_profile::PROFILE_ID_BASE;
 use crate::combat::{CharacterEntry, CombatTables};
 use crate::game_state::{GameState, PlayerRecord};
+use crate::techniques::TransformKind;
 
 /// The sprite profile (`assets/sprites` index) a character table entry draws: its profile key less
 /// [`PROFILE_ID_BASE`]. None when the key is below the base (entries 45 to 53 have key 0, so their
@@ -23,6 +24,51 @@ pub fn character_sprite_profile(entry: &CharacterEntry) -> Option<usize> {
         .profile_key
         .checked_sub(PROFILE_ID_BASE)
         .map(usize::from)
+}
+
+/// Maps a base character's sprite profile index to its authentic GBA ROM transformed sprite profile
+/// (`0x086B82EC` character table transform-up links at entry byte `+22`).
+///
+/// Confirmed from the US ROM character table:
+/// - Goku (Halo): `105` -> SSJ `108` -> SSJ3 `110`
+/// - Goku (Alive): `107` -> SSJ `109` -> SSJ3 `111`
+/// - Gohan: `97` -> SSJ `103` (Great Saiyaman `101`); alt `102` -> SSJ `104`
+/// - Goten: `113` -> SSJ `114`
+/// - Trunks: `259` -> SSJ `260`
+/// - Vegeta: `269` -> SSJ `272`; alt `270` -> SSJ `273`
+/// - Gotenks: `116` -> SSJ `119` -> SSJ3 `120`
+/// - Vegito: `274` -> SSJ `275`
+#[must_use]
+pub const fn transformed_sprite_profile(base_profile: usize, form: TransformKind) -> usize {
+    match form {
+        TransformKind::SuperSaiyan => match base_profile {
+            105 => 108,
+            107 => 109,
+            97 => 103,
+            102 => 104,
+            113 => 114,
+            259 => 260,
+            269 => 272,
+            270 => 273,
+            116 => 119,
+            274 => 275,
+            other => other,
+        },
+        TransformKind::SuperSaiyan3 => match base_profile {
+            105 | 108 => 110,
+            107 | 109 => 111,
+            116 | 119 => 120,
+            other => transformed_sprite_profile(other, TransformKind::SuperSaiyan),
+        },
+        TransformKind::GreatSaiyaman => match base_profile {
+            97 | 103 => 101,
+            other => other,
+        },
+        TransformKind::FusionDance => match base_profile {
+            113 | 114 | 259 | 260 => 116,
+            other => other,
+        },
+    }
 }
 
 /// One player's view of the party: the character record that leads for them.
@@ -156,5 +202,21 @@ mod tests {
         assert_eq!(view.character(&state), None);
         assert_eq!(view.sprite_profile(&state, &tables()), None);
         assert!(view.techniques(&state).is_empty());
+    }
+
+    #[test]
+    fn transformed_sprite_profiles_match_rom_character_table() {
+        assert_eq!(transformed_sprite_profile(107, TransformKind::SuperSaiyan), 109);
+        assert_eq!(transformed_sprite_profile(107, TransformKind::SuperSaiyan3), 111);
+        assert_eq!(transformed_sprite_profile(105, TransformKind::SuperSaiyan), 108);
+        assert_eq!(transformed_sprite_profile(105, TransformKind::SuperSaiyan3), 110);
+        assert_eq!(transformed_sprite_profile(97, TransformKind::SuperSaiyan), 103);
+        assert_eq!(transformed_sprite_profile(97, TransformKind::GreatSaiyaman), 101);
+        assert_eq!(transformed_sprite_profile(113, TransformKind::SuperSaiyan), 114);
+        assert_eq!(transformed_sprite_profile(259, TransformKind::SuperSaiyan), 260);
+        assert_eq!(transformed_sprite_profile(269, TransformKind::SuperSaiyan), 272);
+        assert_eq!(transformed_sprite_profile(116, TransformKind::SuperSaiyan), 119);
+        assert_eq!(transformed_sprite_profile(116, TransformKind::SuperSaiyan3), 120);
+        assert_eq!(transformed_sprite_profile(274, TransformKind::SuperSaiyan), 275);
     }
 }

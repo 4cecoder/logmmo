@@ -135,6 +135,38 @@ pub const SUPER_SAIYAN_3_DRAIN_PER_TICK: u32 = 2;
 /// Duration in ticks for the Gotenks Fusion Dance transformation (~30s at 60Hz).
 pub const FUSION_DANCE_DURATION_TICKS: u32 = 1_800;
 
+/// Power-up / scream stance buildup duration before the peak transformation flash (60 Hz frames).
+/// Matches the GBA ROM transformation lock (`0x0801A512` / `0x0801C3EC` / `0x0800DE6C`).
+pub const TRANSFORM_CHARGE_FRAMES: u16 = 24;
+/// Peak golden-white flash burst duration during which the character swaps into the SSJ sprite.
+pub const TRANSFORM_PEAK_FLASH_FRAMES: u16 = 12;
+/// Brief settle frames in full Super Saiyan form with flaring aura before releasing movement lock.
+pub const TRANSFORM_SETTLE_FRAMES: u16 = 8;
+/// Total frames of the Super Saiyan transformation animation sequence (44 frames ~ 0.73s at 60Hz).
+pub const TRANSFORM_TOTAL_FRAMES: u16 =
+    TRANSFORM_CHARGE_FRAMES + TRANSFORM_PEAK_FLASH_FRAMES + TRANSFORM_SETTLE_FRAMES;
+/// Frame within the revert sequence at which the sprite swaps back to Base form.
+pub const TRANSFORM_REVERT_SWAP_FRAME: u16 = 8;
+/// Total frames of the clean power-down revert sequence (18 frames ~ 0.30s at 60Hz).
+pub const TRANSFORM_REVERT_TOTAL_FRAMES: u16 = 18;
+
+/// ROM-verified 32x32 8bpp golden spiky Ki aura frames (`0x08752D28`, 3 frames, `ox=16, oy=31`).
+pub const SSJ_AURA_FRAME_ADDRS: [u32; 3] = [0x0875_2128, 0x0875_2528, 0x0875_2928];
+/// ROM-verified 32x32 8bpp swirling rising golden flame burst frames (`0x087520D4`, 7 frames, `ox=16, oy=26`).
+pub const SSJ_BURST_FRAME_ADDRS: [u32; 7] = [
+    0x0875_04D4,
+    0x0875_08D4,
+    0x0875_0CD4,
+    0x0875_10D4,
+    0x0875_14D4,
+    0x0875_18D4,
+    0x0875_1CD4,
+];
+/// Anchor offset `(ox, oy)` for the 3-frame spiky SSJ aura (`0x08752D28`).
+pub const SSJ_AURA_OFFSET: (i32, i32) = (16, 31);
+/// Anchor offset `(ox, oy)` for the 7-frame swirling golden burst (`0x087520D4`).
+pub const SSJ_BURST_OFFSET: (i32, i32) = (16, 26);
+
 /// The four transformation techniques in the table.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TransformKind {
@@ -259,12 +291,58 @@ pub enum TransformEvent {
     Inactive,
 }
 
+/// Visual and movement-lock phase of a transformation sequence (`0x0801A512` / `0x0801C3EC`).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum TransformPhase {
+    /// Not currently animating a transformation transition (either Base form or active SSJ).
+    #[default]
+    Idle,
+    /// Power-up / scream stance buildup with rising golden Ki aura before the form swap.
+    Charging {
+        target: TransformKind,
+        from: Option<TransformKind>,
+        frame: u16,
+    },
+    /// Peak golden-white flash burst where the character swaps to the target SSJ sprite profile.
+    PeakFlash {
+        target: TransformKind,
+        frame: u16,
+    },
+    /// Post-flash settle frames in the new SSJ form with flaring aura before releasing movement.
+    Settle {
+        target: TransformKind,
+        frame: u16,
+    },
+    /// Clean power-down transition back to Base form (manual `R` toggle or 0-Ki auto-revert).
+    Reverting {
+        from: TransformKind,
+        frame: u16,
+    },
+}
+
+/// Per-frame event emitted by [`TransformationState::step_animation`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TransformAnimStep {
+    /// No animation running.
+    Idle,
+    /// Still advancing through the current phase.
+    InProgress,
+    /// Entered the peak flash on this frame (sprite swaps to `target`; trigger burst flash SFX).
+    PeakFlashEntered(TransformKind),
+    /// Transformation sequence finished; movement lock released in active form.
+    Finished(TransformKind),
+    /// Revert sequence finished; movement lock released in Base form.
+    RevertFinished(TransformKind),
+}
+
 /// Pure-logic state machine for character transformations (Super Saiyan, SSJ3, Great Saiyaman,
-/// and Fusion Dance).
+/// and Fusion Dance), including the authentic GBA power-up stance, peak flash form swap, and
+/// clean revert sequence.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct TransformationState {
     active: Option<TransformKind>,
     fusion_ticks_remaining: u32,
+    phase: TransformPhase,
 }
 
 impl TransformationState {
@@ -273,12 +351,46 @@ impl TransformationState {
         Self {
             active: None,
             fusion_ticks_remaining: 0,
+            phase: TransformPhase::Idle,
         }
     }
 
-    /// Currently active transformation, if any.
+    /// Currently active logical transformation, if any.
     pub const fn active_form(&self) -> Option<TransformKind> {
         self.active
+    }
+
+    /// Current visual/animation phase of the transformation state machine.
+    pub const fn phase(&self) -> TransformPhase {
+        self.phase
+    }
+
+    /// Whether a transformation or revert animation is currently locking player movement.
+    pub const fn is_animating(&self) -> bool {
+        !matches!(self.phase, TransformPhase::Idle)
+    }
+
+    /// The form whose sprite profile should currently be rendered.
+    ///
+    /// During `Charging`, renders the pre-transform form (`from`, e.g. Base Goku in power-up
+    /// scream stance). Swaps cleanly to `target` (SSJ Goku) on frame 0 of `PeakFlash`. During
+    /// `Reverting`, holds the transformed sprite until [`TRANSFORM_REVERT_SWAP_FRAME`], then
+    /// swaps back to Base.
+    pub const fn visual_form(&self) -> Option<TransformKind> {
+        match self.phase {
+            TransformPhase::Idle => self.active,
+            TransformPhase::Charging { from, .. } => from,
+            TransformPhase::PeakFlash { target, .. } | TransformPhase::Settle { target, .. } => {
+                Some(target)
+            }
+            TransformPhase::Reverting { from, frame } => {
+                if frame < TRANSFORM_REVERT_SWAP_FRAME {
+                    Some(from)
+                } else {
+                    None
+                }
+            }
+        }
     }
 
     /// Whether any transformation is currently active.
@@ -360,7 +472,9 @@ impl TransformationState {
         }
     }
 
-    /// Toggles `kind` on or off. Toggling an already-active form off always succeeds at 0 Ki.
+    /// Toggles `kind` on or off immediately (no animation lock). Used by pure-logic stat/gate
+    /// callers; field gameplay uses [`Self::begin_toggle`] to run the authentic GBA power-up
+    /// stance, golden aura buildup, peak flash form swap, and revert transition.
     pub fn toggle(
         &mut self,
         kind: TransformKind,
@@ -369,6 +483,7 @@ impl TransformationState {
         if self.active == Some(kind) {
             self.active = None;
             self.fusion_ticks_remaining = 0;
+            self.phase = TransformPhase::Idle;
             return Ok(TransformEvent::Reverted(kind));
         }
         self.can_activate(kind, current_ki)?;
@@ -377,7 +492,104 @@ impl TransformationState {
             TransformKind::FusionDance => FUSION_DANCE_DURATION_TICKS,
             _ => 0,
         };
+        self.phase = TransformPhase::Idle;
         Ok(TransformEvent::Transformed(kind))
+    }
+
+    /// Starts an animated transformation into `kind` (or a clean revert if `kind` is already
+    /// active). Rejects re-triggering while another transition animation is still running.
+    pub fn begin_toggle(
+        &mut self,
+        kind: TransformKind,
+        current_ki: u32,
+    ) -> Result<TransformEvent, TransformError> {
+        if self.is_animating() {
+            return Err(TransformError::BlockedByActiveForm(
+                self.active.unwrap_or(kind),
+            ));
+        }
+        if self.active == Some(kind) {
+            self.active = None;
+            self.fusion_ticks_remaining = 0;
+            self.phase = TransformPhase::Reverting {
+                from: kind,
+                frame: 0,
+            };
+            return Ok(TransformEvent::Reverted(kind));
+        }
+        self.can_activate(kind, current_ki)?;
+        let from = self.active;
+        self.active = Some(kind);
+        self.fusion_ticks_remaining = match kind {
+            TransformKind::FusionDance => FUSION_DANCE_DURATION_TICKS,
+            _ => 0,
+        };
+        self.phase = TransformPhase::Charging {
+            target: kind,
+            from,
+            frame: 0,
+        };
+        Ok(TransformEvent::Transformed(kind))
+    }
+
+    /// Advances the visual transformation / revert animation by one 60 Hz frame.
+    pub fn step_animation(&mut self) -> TransformAnimStep {
+        match self.phase {
+            TransformPhase::Idle => TransformAnimStep::Idle,
+            TransformPhase::Charging {
+                target,
+                from,
+                frame,
+            } => {
+                let next = frame.saturating_add(1);
+                if next >= TRANSFORM_CHARGE_FRAMES {
+                    self.phase = TransformPhase::PeakFlash { target, frame: 0 };
+                    TransformAnimStep::PeakFlashEntered(target)
+                } else {
+                    self.phase = TransformPhase::Charging {
+                        target,
+                        from,
+                        frame: next,
+                    };
+                    TransformAnimStep::InProgress
+                }
+            }
+            TransformPhase::PeakFlash { target, frame } => {
+                let next = frame.saturating_add(1);
+                if next >= TRANSFORM_PEAK_FLASH_FRAMES {
+                    self.phase = TransformPhase::Settle { target, frame: 0 };
+                } else {
+                    self.phase = TransformPhase::PeakFlash {
+                        target,
+                        frame: next,
+                    };
+                }
+                TransformAnimStep::InProgress
+            }
+            TransformPhase::Settle { target, frame } => {
+                let next = frame.saturating_add(1);
+                if next >= TRANSFORM_SETTLE_FRAMES {
+                    self.phase = TransformPhase::Idle;
+                    TransformAnimStep::Finished(target)
+                } else {
+                    self.phase = TransformPhase::Settle {
+                        target,
+                        frame: next,
+                    };
+                    TransformAnimStep::InProgress
+                }
+            }
+            TransformPhase::Reverting { from, frame } => {
+                let next = frame.saturating_add(1);
+                if next >= TRANSFORM_REVERT_TOTAL_FRAMES {
+                    self.phase = TransformPhase::Idle;
+                    TransformAnimStep::RevertFinished(from)
+                } else {
+                    self.phase = TransformPhase::Reverting { from, frame: next };
+                    TransformAnimStep::InProgress
+                }
+            }
+        }
     }
 
     /// Advances the transformation by one tick, draining Ki or decrementing the fusion timer and
@@ -386,11 +598,19 @@ impl TransformationState {
         let Some(kind) = self.active else {
             return TransformEvent::Inactive;
         };
+        // Do not drain Ki while the power-up animation is still running.
+        if self.is_animating() {
+            return TransformEvent::Active(kind);
+        }
         match kind {
             TransformKind::SuperSaiyan | TransformKind::SuperSaiyan3 => {
                 *current_ki = current_ki.saturating_sub(self.ki_drain_per_tick());
                 if *current_ki == 0 {
                     self.active = None;
+                    self.phase = TransformPhase::Reverting {
+                        from: kind,
+                        frame: 0,
+                    };
                     TransformEvent::Reverted(kind)
                 } else {
                     TransformEvent::Active(kind)
@@ -401,6 +621,10 @@ impl TransformationState {
                 self.fusion_ticks_remaining = self.fusion_ticks_remaining.saturating_sub(1);
                 if self.fusion_ticks_remaining == 0 {
                     self.active = None;
+                    self.phase = TransformPhase::Reverting {
+                        from: kind,
+                        frame: 0,
+                    };
                     TransformEvent::Reverted(kind)
                 } else {
                     TransformEvent::Active(kind)
@@ -1416,5 +1640,135 @@ mod tests {
             }
             assert_eq!(masenko.step(false, &mut ki), AttackStep::Finished);
         }
+    }
+
+    #[test]
+    fn ssj_phase_state_machine_idle_charge_peak_flash_active_and_revert() {
+        let mut state = TransformationState::new();
+        assert_eq!(state.phase(), TransformPhase::Idle);
+        assert!(!state.is_animating());
+        assert_eq!(state.visual_form(), None);
+
+        // Begin Super Saiyan transformation: enters Charging lock, still shows Base sprite.
+        assert_eq!(
+            state.begin_toggle(TransformKind::SuperSaiyan, SUPER_SAIYAN_GATE_KI),
+            Ok(TransformEvent::Transformed(TransformKind::SuperSaiyan))
+        );
+        assert!(state.is_animating());
+        assert!(state.is_transformed());
+        assert_eq!(state.visual_form(), None, "base sprite stays visible during charge buildup");
+        assert!(matches!(
+            state.phase(),
+            TransformPhase::Charging {
+                target: TransformKind::SuperSaiyan,
+                from: None,
+                frame: 0
+            }
+        ));
+
+        // Re-toggling while animating is rejected cleanly.
+        assert!(state.begin_toggle(TransformKind::SuperSaiyan, 50).is_err());
+
+        // Ki does NOT drain while the transformation animation is running.
+        let mut ki = 10;
+        assert_eq!(
+            state.tick(&mut ki),
+            TransformEvent::Active(TransformKind::SuperSaiyan)
+        );
+        assert_eq!(ki, 10);
+
+        // Advance through Charging frames 0..23 -> enters PeakFlash on frame 24 and swaps sprite!
+        for _ in 0..(TRANSFORM_CHARGE_FRAMES - 1) {
+            assert_eq!(state.step_animation(), TransformAnimStep::InProgress);
+            assert_eq!(state.visual_form(), None);
+        }
+        assert_eq!(
+            state.step_animation(),
+            TransformAnimStep::PeakFlashEntered(TransformKind::SuperSaiyan)
+        );
+        assert_eq!(
+            state.phase(),
+            TransformPhase::PeakFlash {
+                target: TransformKind::SuperSaiyan,
+                frame: 0
+            }
+        );
+        assert_eq!(
+            state.visual_form(),
+            Some(TransformKind::SuperSaiyan),
+            "sprite swaps to authentic SSJ at peak flash"
+        );
+
+        // Advance through PeakFlash (12 frames) -> Settle (8 frames) -> Idle (active SSJ).
+        for _ in 0..TRANSFORM_PEAK_FLASH_FRAMES {
+            assert_eq!(state.step_animation(), TransformAnimStep::InProgress);
+            assert_eq!(state.visual_form(), Some(TransformKind::SuperSaiyan));
+        }
+        assert_eq!(
+            state.phase(),
+            TransformPhase::Settle {
+                target: TransformKind::SuperSaiyan,
+                frame: 0
+            }
+        );
+        for _ in 0..(TRANSFORM_SETTLE_FRAMES - 1) {
+            assert_eq!(state.step_animation(), TransformAnimStep::InProgress);
+        }
+        assert_eq!(
+            state.step_animation(),
+            TransformAnimStep::Finished(TransformKind::SuperSaiyan)
+        );
+        assert_eq!(state.phase(), TransformPhase::Idle);
+        assert!(!state.is_animating());
+        assert_eq!(state.active_form(), Some(TransformKind::SuperSaiyan));
+        assert_eq!(state.visual_form(), Some(TransformKind::SuperSaiyan));
+
+        // Manual revert via R/technique plays clean Reverting flash and swaps back to Base mid-flash.
+        assert_eq!(
+            state.begin_toggle(TransformKind::SuperSaiyan, 0),
+            Ok(TransformEvent::Reverted(TransformKind::SuperSaiyan))
+        );
+        assert!(state.is_animating());
+        assert_eq!(state.active_form(), None);
+        assert_eq!(
+            state.visual_form(),
+            Some(TransformKind::SuperSaiyan),
+            "holds SSJ sprite during first half of revert flash"
+        );
+        for _ in 0..TRANSFORM_REVERT_SWAP_FRAME {
+            assert_eq!(state.step_animation(), TransformAnimStep::InProgress);
+        }
+        assert_eq!(
+            state.visual_form(),
+            None,
+            "swaps back to Base sprite at revert midpoint"
+        );
+        for _ in TRANSFORM_REVERT_SWAP_FRAME..(TRANSFORM_REVERT_TOTAL_FRAMES - 1) {
+            assert_eq!(state.step_animation(), TransformAnimStep::InProgress);
+        }
+        assert_eq!(
+            state.step_animation(),
+            TransformAnimStep::RevertFinished(TransformKind::SuperSaiyan)
+        );
+        assert_eq!(state.phase(), TransformPhase::Idle);
+        assert!(!state.is_animating());
+
+        // Auto-revert when Ki hits 0 also triggers clean Reverting phase.
+        state
+            .toggle(TransformKind::SuperSaiyan, SUPER_SAIYAN_GATE_KI)
+            .expect("enters SSJ");
+        let mut low_ki = 1;
+        assert_eq!(
+            state.tick(&mut low_ki),
+            TransformEvent::Reverted(TransformKind::SuperSaiyan)
+        );
+        assert_eq!(low_ki, 0);
+        assert_eq!(
+            state.phase(),
+            TransformPhase::Reverting {
+                from: TransformKind::SuperSaiyan,
+                frame: 0
+            }
+        );
     }
 }
