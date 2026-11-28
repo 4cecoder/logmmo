@@ -2,6 +2,8 @@
   "application_id": "1576004929368367124",
   "public_key": "09feefc6a96c55eb1ae328e28516638a9188350eb1dea8b5888eb4a26d133a28",
   "guild_id": "1576004503369416734",
+  "default_channel_id": "1576004504980164810",
+  "invite_url": "https://discord.gg/PYF7EezEge",
   "oauth2": {
     "authorize_url": "https://discord.com/oauth2/authorize",
     "token_url": "https://discord.com/api/oauth2/token",

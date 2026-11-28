@@ -1199,12 +1199,12 @@ impl FieldScene {
             if let Some(pk) = profile_key {
                 self.last_profile_positions.insert(pk, (ox, oy));
             }
-            // Replace any cutscene NPC copy or previous boss phase so only the active boss stands in-ring.
+        }
+        if object.enemy.is_some() {
+            // Replace any NPC copy (placed or script-spawned) or previous boss phase with the active boss.
             let boss_profile = object.profile;
             self.objects.retain(|existing| {
-                let is_npc_copy = existing.slot.is_some()
-                    && existing.profile == boss_profile
-                    && existing.enemy.is_none();
+                let is_npc_copy = existing.profile == boss_profile && existing.enemy.is_none();
                 let is_same_slot_boss = assigned_slot.is_some()
                     && existing.slot == assigned_slot
                     && existing.enemy.is_some();
@@ -1978,8 +1978,11 @@ impl FieldScene {
             .map(|o| o.profile)
             .collect();
         self.objects.retain(|o| {
-            !((o.slot.is_some() || (o.script_spawned && o.enemy.is_none()))
-                && placed_profiles.contains(&o.profile))
+            // Never delete a live scripted boss/enemy when clearing duplicate cutscene NPCs.
+            if o.enemy.is_some() {
+                return true;
+            }
+            !((o.slot.is_some() || o.script_spawned) && placed_profiles.contains(&o.profile))
         });
     }
 

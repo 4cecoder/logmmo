@@ -7,9 +7,9 @@ Agents: run `uv run python scripts/bugs.py fix <BUG-ID> "<resolution>"` to clear
 
 _No open bugs._
 
-## Fixed / Cleared (14)
+## Fixed / Cleared (15)
 
-- [x] **BUG-0001** `[BUG]` can't get to the inventory menu on pc -> _Wired PC mouse clicks to handle_pause_tap, added Q/E/Tab shoulder bindings, real-time Fixed list polling, and shifted F2:BUG badge off RESUME_
+- [x] **BUG-0001** `[BUG]` can't get to the inventory menu on pc -> _Extracted header+0x04 256-byte palette_remap tables across all 65 palette-shifted profiles in sprite_extract.rs and extract-sprites.rs (a43112c), preserving King Yemma 96x64 multi-OAM sprites_
 - [x] **BUG-0002** `[BUG]` when i open a chest character doesn't raise the item above head like it does in rom -> _Triggered SupplyPickupEffect overhead item-raise celebration (slot 12 + floating glowing item + sparkles) on chest pickups_
 - [x] **BUG-0003** `[BUG]` enemies ai sometimes clump together also only on their initial first spawn ever do they sometimes get duplicated in the scene from their spawn point -> _Added 14px enemy-enemy separation to prevent clumping and tightened clear_duplicate_cutscene_actors on cutscene return_
 - [x] **BUG-0004** `[BUG]` theres no number on the door -> _Rendered golden bronze GBA level-number plaque (65) on closed level-gated cave door in (1,15)_
@@ -23,3 +23,4 @@ _No open bugs._
 - [x] **BUG-0012** `[BUG]` when i walk in the collection of characters that left the scene are visible after they exit the cutscene -> _Implemented accessor 77 (Command::Despawn) so all 5 Kais and Pikkon despawn cleanly when walking into Grand Kai's House in PKG 70 (verified by scene_invariants)_
 - [x] **BUG-0013** `[BUG]` old fighter still there in tourtament -> _Implemented accessor 77 (Command::Despawn) so defeated Other World Tournament fighters despawn cleanly between rounds in PKG 101 (verified by scene_invariants)_
 - [x] **BUG-0014** `[BUG]` pikkon fight cant turn supersayian after its unlocked also the old fighters still hanging around on the screen -> _Wired ROM-verified Super Saiyan (techniques 20/21, 1.5x combat boost + golden aura + Ki drain) and accessor 77 despawn so old fighters clear and Goku transforms cleanly in Pikkon fight_
+- [x] **BUG-0015** `[BUG]` boss fight never starts he just stands there in default position and i cant punch him does nothing -> _Prevented clear_duplicate_cutscene_actors from deleting active scripted bosses with a slot (Olibu on 1,15,1) and ensured spawn_area_entry removes non-enemy NPC copies when spawning a boss_

@@ -1,5 +1,5 @@
 {
-  "next_id": 15,
+  "next_id": 16,
   "bugs": [
     {
       "id": "BUG-0001",
@@ -38,8 +38,8 @@
         "map_layers": []
       },
       "created_at": 1795790148,
-      "fixed_at": 1795790541,
-      "resolution": "Wired PC mouse clicks to handle_pause_tap, added Q/E/Tab shoulder bindings, real-time Fixed list polling, and shifted F2:BUG badge off RESUME"
+      "fixed_at": 1795836779,
+      "resolution": "Extracted header+0x04 256-byte palette_remap tables across all 65 palette-shifted profiles in sprite_extract.rs and extract-sprites.rs (a43112c), preserving King Yemma 96x64 multi-OAM sprites"
     },
     {
       "id": "BUG-0002",
@@ -570,6 +570,49 @@
       "created_at": 1795794227,
       "fixed_at": 1795795832,
       "resolution": "Wired ROM-verified Super Saiyan (techniques 20/21, 1.5x combat boost + golden aura + Ki drain) and accessor 77 despawn so old fighters clear and Goku transforms cleanly in Pikkon fight"
+    },
+    {
+      "id": "BUG-0015",
+      "status": "fixed",
+      "category": "BUG",
+      "note": "boss fight never starts he just stands there in default position and i cant punch him does nothing",
+      "screenshot": "shots/BUG-0015.png",
+      "save_snapshot": "saves/BUG-0015.eep",
+      "telemetry": {
+        "screen": "Field",
+        "map": [
+          1,
+          15,
+          1
+        ],
+        "player_pixels": [
+          152,
+          166
+        ],
+        "hp": [
+          168,
+          183
+        ],
+        "ki": [
+          114,
+          114
+        ],
+        "active_technique": 15,
+        "zenie": 425,
+        "player_pose": [
+          0,
+          0
+        ],
+        "object_count": 1,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": [
+          true
+        ]
+      },
+      "created_at": 1795838157,
+      "fixed_at": 1795838514,
+      "resolution": "Prevented clear_duplicate_cutscene_actors from deleting active scripted bosses with a slot (Olibu on 1,15,1) and ensured spawn_area_entry removes non-enemy NPC copies when spawning a boss"
     }
   ]
 }
