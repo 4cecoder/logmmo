@@ -3,11 +3,19 @@
 Generated automatically by the in-game `F2` Bug Reporter and `scripts/bugs.py`.
 Agents: run `uv run python scripts/bugs.py fix <BUG-ID> "<resolution>"` to clear an item live in-game.
 
-## Open Bugs (0)
+## Open Bugs (3)
 
-_No open bugs._
+- [ ] **BUG-0034** `[BUG]` Map `(3,1,1)` @ `(254,130)` Tech `6` HP `80/85`
+  - Note: enemies dont fall or something after being defeated they just are frozen from animating while standing everyone comes back nicely ... but still feels buggy in the scene
+  - Screenshot: [shots/BUG-0034.png](file:///Users/fource/Games/logmmo/qa_bugs/shots/BUG-0034.png)
+- [ ] **BUG-0035** `[BUG]` Map `(3,1,1)` @ `(376,88)` Tech `6` HP `80/85`
+  - Note: look the guys are covering the videl meeting
+  - Screenshot: [shots/BUG-0035.png](file:///Users/fource/Games/logmmo/qa_bugs/shots/BUG-0035.png)
+- [ ] **BUG-0036** `[BUG]` Map `(3,10,1)` @ `(146,181)` Tech `6` HP `80/85`
+  - Note: saving game seems to be more glittchy than usual and annoying to get out of after done saving theres not any good feedback of status of saving just blinky glitchy nonesense
+  - Screenshot: [shots/BUG-0036.png](file:///Users/fource/Games/logmmo/qa_bugs/shots/BUG-0036.png)
 
-## Fixed / Cleared (32)
+## Fixed / Cleared (33)
 
 - [x] **BUG-0001** `[BUG]` can't get to the inventory menu on pc -> _Extracted header+0x04 256-byte palette_remap tables across all 65 palette-shifted profiles in sprite_extract.rs and extract-sprites.rs (a43112c), preserving King Yemma 96x64 multi-OAM sprites_
 - [x] **BUG-0002** `[BUG]` when i open a chest character doesn't raise the item above head like it does in rom -> _Triggered SupplyPickupEffect overhead item-raise celebration (slot 12 + floating glowing item + sparkles) on chest pickups_
@@ -41,3 +49,4 @@ _No open bugs._
 - [x] **BUG-0030** `[BUG]` really stuck here as soon as i try to enter gohans school thing cant move up or down -> _Removed can_place wall clamp from GBA transition fade_walk_tick (keeping walk-cycle animation) so map-edge entry spawns like Orange Star High School (3,10,1) at (194,240) walk smoothly onto walkable floor instead of getting trapped on the edge; verified with an_exit_fades_at_half_a_pixel_a_tick_then_the_entry_waits_and_walks_the_same_way_
 - [x] **BUG-0031** `[BUG]` ui for merchanting system seems to be not reactive ui like tailwindcss -> _Redesigned merchanting UI in cutscene_screen.rs::draw_shop + draw_shop_description as a responsive stacked two-card layout (224px wide, active row highlight bar, gold/cyan header with ESC:BACK hint, clean stat-preview divider, zero border clipping)_
 - [x] **BUG-0032** `[BUG]` can't easily exit the merchanting menu's with escape button on pc -> _Wired ChoiceMenu::step_cancelable + StoryHost::set_choice_word(-1) (GBA FUN_0800AE74) in cutscene_screen.rs so Escape/Backspace/B cleanly exits both merchant item lists and Buy/Sell/Items choice menus on PC_
+- [x] **BUG-0033** `[BUG]` item selector not transparent ui/ux needs to be maximized also the last item's text hangs outside the bounoding box -> _Switched shop and choice menus in cutscene_screen.rs to translucent Capsule Corp glass (blend_rect_in alpha=212) with exact GLYPH_CAP=14 / SMALL_GLYPH_CAP=16 vertical alignment so active row highlight pills align cleanly with item text and zero text leaks outside card bounds; verified with pixel-bounds and translucency test_

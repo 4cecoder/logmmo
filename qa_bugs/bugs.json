@@ -1,5 +1,5 @@
 {
-  "next_id": 33,
+  "next_id": 37,
   "bugs": [
     {
       "id": "BUG-0001",
@@ -2482,6 +2482,586 @@
       "created_at": 1795891592,
       "fixed_at": 1795891812,
       "resolution": "Wired ChoiceMenu::step_cancelable + StoryHost::set_choice_word(-1) (GBA FUN_0800AE74) in cutscene_screen.rs so Escape/Backspace/B cleanly exits both merchant item lists and Buy/Sell/Items choice menus on PC"
+    },
+    {
+      "id": "BUG-0033",
+      "status": "fixed",
+      "category": "BUG",
+      "note": "item selector not transparent ui/ux needs to be maximized also the last item's text hangs outside the bounoding box",
+      "screenshot": "shots/BUG-0033.png",
+      "save_snapshot": "saves/BUG-0033.eep",
+      "telemetry": {
+        "screen": "Cutscene",
+        "map": [
+          0,
+          91,
+          1
+        ],
+        "player_pixels": [
+          95,
+          124
+        ],
+        "hp": [
+          85,
+          85
+        ],
+        "ki": [
+          62,
+          85
+        ],
+        "active_technique": 6,
+        "zenie": 500,
+        "player_pose": [
+          1,
+          1
+        ],
+        "object_count": 2,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": [],
+        "details": {
+          "active_cutscene": {
+            "opponent_bar": null,
+            "pending_talk": null,
+            "pending_zone": null,
+            "script_busy": false
+          },
+          "build": {
+            "arch": "aarch64",
+            "os": "macos",
+            "version": "0.1.0-alpha.5"
+          },
+          "camera_and_bounds": {
+            "camera": [
+              0,
+              44
+            ],
+            "map_size": [
+              241,
+              241
+            ]
+          },
+          "leader": {
+            "active_form": null,
+            "character_id": 10,
+            "index": 1,
+            "name": "Gohan",
+            "portrait_id": 39,
+            "sprite_profile": 97,
+            "transform_phase": "Idle"
+          },
+          "player_timers": {
+            "bonk_frames": 0,
+            "defeat_active": false,
+            "entry_fade": false,
+            "invuln_frames": 0,
+            "melee_frames": 0,
+            "supply_pickup_id": null
+          },
+          "visible_objects": [
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                48,
+                112
+              ],
+              "profile": 170,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                192,
+                88
+              ],
+              "profile": 251,
+              "slot": null
+            }
+          ]
+        }
+      },
+      "created_at": 1795891918,
+      "fixed_at": 1795892081,
+      "resolution": "Switched shop and choice menus in cutscene_screen.rs to translucent Capsule Corp glass (blend_rect_in alpha=212) with exact GLYPH_CAP=14 / SMALL_GLYPH_CAP=16 vertical alignment so active row highlight pills align cleanly with item text and zero text leaks outside card bounds; verified with pixel-bounds and translucency test"
+    },
+    {
+      "id": "BUG-0034",
+      "status": "open",
+      "category": "BUG",
+      "note": "enemies dont fall or something after being defeated they just are frozen from animating while standing everyone comes back nicely ... but still feels buggy in the scene",
+      "screenshot": "shots/BUG-0034.png",
+      "save_snapshot": "saves/BUG-0034.eep",
+      "telemetry": {
+        "screen": "Cutscene",
+        "map": [
+          3,
+          1,
+          1
+        ],
+        "player_pixels": [
+          254,
+          130
+        ],
+        "hp": [
+          80,
+          85
+        ],
+        "ki": [
+          45,
+          85
+        ],
+        "active_technique": 6,
+        "zenie": 150,
+        "player_pose": [
+          1,
+          0
+        ],
+        "object_count": 5,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": [
+          false,
+          false,
+          false
+        ],
+        "details": {
+          "active_cutscene": {
+            "opponent_bar": null,
+            "pending_talk": null,
+            "pending_zone": null,
+            "script_busy": true
+          },
+          "build": {
+            "arch": "aarch64",
+            "os": "macos",
+            "version": "0.1.0-alpha.5"
+          },
+          "camera_and_bounds": {
+            "camera": [
+              185,
+              39
+            ],
+            "map_size": [
+              641,
+              241
+            ]
+          },
+          "leader": {
+            "active_form": null,
+            "character_id": 10,
+            "index": 1,
+            "name": "Gohan",
+            "portrait_id": 39,
+            "sprite_profile": 97,
+            "transform_phase": "Idle"
+          },
+          "player_timers": {
+            "bonk_frames": 0,
+            "defeat_active": false,
+            "entry_fade": false,
+            "invuln_frames": 0,
+            "melee_frames": 0,
+            "supply_pickup_id": null
+          },
+          "visible_objects": [
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                392,
+                144
+              ],
+              "profile": 194,
+              "slot": 204
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                352,
+                160
+              ],
+              "profile": 170,
+              "slot": 180
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                424,
+                152
+              ],
+              "profile": 284,
+              "slot": 294
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 0,
+              "placement": -1,
+              "pos": [
+                0,
+                0
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 1,
+              "placement": -1,
+              "pos": [
+                24,
+                144
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 2,
+              "placement": -1,
+              "pos": [
+                152,
+                128
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": 6,
+              "pos": [
+                358,
+                88
+              ],
+              "profile": 60,
+              "slot": 70
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": 7,
+              "pos": [
+                372,
+                98
+              ],
+              "profile": 225,
+              "slot": 235
+            }
+          ]
+        }
+      },
+      "created_at": 1795891994
+    },
+    {
+      "id": "BUG-0035",
+      "status": "open",
+      "category": "BUG",
+      "note": "look the guys are covering the videl meeting",
+      "screenshot": "shots/BUG-0035.png",
+      "save_snapshot": "saves/BUG-0035.eep",
+      "telemetry": {
+        "screen": "Cutscene",
+        "map": [
+          3,
+          1,
+          1
+        ],
+        "player_pixels": [
+          376,
+          88
+        ],
+        "hp": [
+          80,
+          85
+        ],
+        "ki": [
+          45,
+          85
+        ],
+        "active_technique": 6,
+        "zenie": 150,
+        "player_pose": [
+          0,
+          0
+        ],
+        "object_count": 6,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": [
+          false,
+          false,
+          false
+        ],
+        "details": {
+          "active_cutscene": {
+            "opponent_bar": null,
+            "pending_talk": null,
+            "pending_zone": null,
+            "script_busy": false
+          },
+          "build": {
+            "arch": "aarch64",
+            "os": "macos",
+            "version": "0.1.0-alpha.5"
+          },
+          "camera_and_bounds": {
+            "camera": [
+              263,
+              8
+            ],
+            "map_size": [
+              641,
+              241
+            ]
+          },
+          "leader": {
+            "active_form": null,
+            "character_id": 10,
+            "index": 1,
+            "name": "Gohan",
+            "portrait_id": 39,
+            "sprite_profile": 97,
+            "transform_phase": "Idle"
+          },
+          "player_timers": {
+            "bonk_frames": 0,
+            "defeat_active": false,
+            "entry_fade": false,
+            "invuln_frames": 0,
+            "melee_frames": 0,
+            "supply_pickup_id": null
+          },
+          "visible_objects": [
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                392,
+                144
+              ],
+              "profile": 194,
+              "slot": 204
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                352,
+                160
+              ],
+              "profile": 170,
+              "slot": 180
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                424,
+                152
+              ],
+              "profile": 284,
+              "slot": 294
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 0,
+              "placement": -1,
+              "pos": [
+                0,
+                0
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 1,
+              "placement": -1,
+              "pos": [
+                24,
+                144
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 2,
+              "placement": -1,
+              "pos": [
+                152,
+                128
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": 6,
+              "pos": [
+                358,
+                88
+              ],
+              "profile": 60,
+              "slot": 70
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": 7,
+              "pos": [
+                372,
+                98
+              ],
+              "profile": 225,
+              "slot": 235
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                400,
+                88
+              ],
+              "profile": 276,
+              "slot": 286
+            }
+          ]
+        }
+      },
+      "created_at": 1795892012
+    },
+    {
+      "id": "BUG-0036",
+      "status": "open",
+      "category": "BUG",
+      "note": "saving game seems to be more glittchy than usual and annoying to get out of after done saving theres not any good feedback of status of saving just blinky glitchy nonesense",
+      "screenshot": "shots/BUG-0036.png",
+      "save_snapshot": "saves/BUG-0036.eep",
+      "telemetry": {
+        "screen": "SaveSelect",
+        "map": [
+          3,
+          10,
+          1
+        ],
+        "player_pixels": [
+          146,
+          181
+        ],
+        "hp": [
+          80,
+          85
+        ],
+        "ki": [
+          47,
+          85
+        ],
+        "active_technique": 6,
+        "zenie": 150,
+        "player_pose": [
+          0,
+          0
+        ],
+        "object_count": 0,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": [],
+        "details": {
+          "active_cutscene": {
+            "opponent_bar": null,
+            "pending_talk": null,
+            "pending_zone": null,
+            "script_busy": false
+          },
+          "build": {
+            "arch": "aarch64",
+            "os": "macos",
+            "version": "0.1.0-alpha.5"
+          },
+          "camera_and_bounds": {
+            "camera": [
+              33,
+              80
+            ],
+            "map_size": [
+              321,
+              241
+            ]
+          },
+          "leader": {
+            "active_form": null,
+            "character_id": 10,
+            "index": 1,
+            "name": "Gohan",
+            "portrait_id": 39,
+            "sprite_profile": 97,
+            "transform_phase": "Idle"
+          },
+          "player_timers": {
+            "bonk_frames": 0,
+            "defeat_active": false,
+            "entry_fade": false,
+            "invuln_frames": 0,
+            "melee_frames": 0,
+            "supply_pickup_id": null
+          },
+          "visible_objects": []
+        }
+      },
+      "created_at": 1795892080
     }
   ]
 }

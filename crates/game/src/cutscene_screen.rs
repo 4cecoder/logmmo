@@ -29,7 +29,7 @@ use std::path::Path;
 use bevy::ecs::message::MessageWriter;
 use bevy::prelude::{Assets, Image, Res, ResMut, Resource};
 use buus_formats::bytecode::ZONE_PROGRAM_PACKAGE;
-use buus_formats::choice::{ChoiceLine, ChoiceMenu, ChoiceOutcome};
+use buus_formats::choice::{ChoiceLine, ChoiceMenu};
 use buus_formats::combat::CombatTables;
 use buus_formats::dialogue::{
     BOX_X, BOX_Y, CLOSE_TICKS, DialogueView, OPEN_TICKS, PORTRAIT_SIZE, PORTRAIT_X, PortraitTable,
@@ -137,16 +137,6 @@ const CHOICE_CURSOR: &str = ">";
 const CHOICE_CURSOR_OFFSET: i32 = 12;
 /// The shop's list box (inferred placement; the original's box is not read). Its rows start where the
 /// cursor sprite's rows start (`0x08031E47`, `y = 23 + 16 * row`, `x = 20`).
-const SHOP_BOX_X: i32 = 8;
-const SHOP_BOX_TOP: i32 = 8;
-const SHOP_BOX_WIDTH: i32 = 224;
-const SHOP_BOX_HEIGHT: i32 = 72;
-const SHOP_ROWS_TOP: i32 = 23;
-const SHOP_ROW_HEIGHT: i32 = 16;
-const SHOP_CURSOR_X: i32 = 20;
-const SHOP_NAME_X: i32 = 36;
-const SHOP_PRICE_RIGHT: i32 = 200;
-const SHOP_HEADER_X: i32 = 12;
 const SHOP_CURSOR: &str = ">";
 const RGBA_PANEL: [u8; 4] = [16, 24, 64, 255];
 /// Palette white: the title cards' glyph colour (`(248, 248, 248)` in the emulator frame).
@@ -895,7 +885,16 @@ fn draw_choice(frame: &mut [u8], text: &GameText, menu: &ChoiceMenu) {
     let height = (CHOICE_FIRST_LINE + row_count * LINE_HEIGHT + CHOICE_FIRST_LINE).min(bottom);
     let top = bottom - height;
     fill_rect(frame, x, top, width, height, RGBA_BORDER);
-    fill_rect(frame, x + 1, top + 1, width - 2, height - 2, RGBA_PANEL);
+    crate::ui_theme::blend_rect_in(
+        frame,
+        FRAME_WIDTH,
+        FRAME_HEIGHT,
+        x + 1,
+        top + 1,
+        width - 2,
+        height - 2,
+        [10, 18, 44, 212],
+    );
     for (row, (line, item, starts)) in rows.iter().enumerate() {
         let row_top = top + CHOICE_FIRST_LINE + i32::try_from(row).unwrap_or(0) * LINE_HEIGHT;
         // `draw_ascii` places capital glyph tops `GLYPH_CAP` (14 px) below the origin y.
@@ -953,36 +952,47 @@ fn draw_shop(
     shop: &ShopMenu,
     state: &GameState,
 ) {
-    // Responsive stacked two-card merchant layout (BUG-0031):
+    // Translucent Capsule Corp glass stacked two-card merchant layout (BUG-0031 / BUG-0033):
     // Upper item-list card: x=8..232 (w=224), y=4..88 (h=84)
     // Lower description/stats card: x=8..232 (w=224), y=92..156 (h=64)
-    // Zero border overlap or text clipping across all supply & equipment rows.
+    // Note: `text.large` places cap tops `GLYPH_CAP` (14px) below origin y; `text.small` places
+    // glyph tops `SMALL_GLYPH_CAP` (16px) below origin y.
     const CARD_X: i32 = 8;
     const CARD_W: i32 = 224;
     const LIST_Y: i32 = 4;
     const LIST_H: i32 = 84;
-    const HEADER_DIVIDER_Y: i32 = 20;
-    const ROW_START_Y: i32 = 24;
-    const ROW_PITCH: i32 = 19;
+    const HEADER_DIVIDER_Y: i32 = 19;
+    const ROW_START_Y: i32 = 23;
+    const ROW_PITCH: i32 = 20;
     const ROW_HIGHLIGHT_H: i32 = 16;
     const PRICE_RIGHT_X: i32 = CARD_X + CARD_W - 8;
-    const DIVIDER_COLOR: [u8; 4] = [66, 94, 158, 255];
-    const ROW_ACTIVE_BG: [u8; 4] = [44, 76, 152, 255];
+    const SMALL_GLYPH_CAP: i32 = 16;
+    const GLASS_BG: [u8; 4] = [10, 18, 44, 212];
+    const GLASS_BORDER: [u8; 4] = [136, 176, 238, 255];
+    const DIVIDER_COLOR: [u8; 4] = [76, 112, 184, 210];
+    const ROW_ACTIVE_BG: [u8; 4] = [56, 118, 224, 172];
     const GOLD_ACCENT: [u8; 4] = [255, 224, 112, 255];
     const CYAN_ACCENT: [u8; 4] = [144, 224, 255, 255];
 
     let zenie = state.zenie();
-    fill_rect(frame, CARD_X, LIST_Y, CARD_W, LIST_H, RGBA_BORDER);
-    fill_rect(
+    fill_rect(frame, CARD_X, LIST_Y, CARD_W, 1, GLASS_BORDER);
+    fill_rect(frame, CARD_X, LIST_Y + LIST_H - 1, CARD_W, 1, GLASS_BORDER);
+    fill_rect(frame, CARD_X, LIST_Y, 1, LIST_H, GLASS_BORDER);
+    fill_rect(frame, CARD_X + CARD_W - 1, LIST_Y, 1, LIST_H, GLASS_BORDER);
+    crate::ui_theme::blend_rect_in(
         frame,
+        FRAME_WIDTH,
+        FRAME_HEIGHT,
         CARD_X + 1,
         LIST_Y + 1,
         CARD_W - 2,
         LIST_H - 2,
-        RGBA_PANEL,
+        GLASS_BG,
     );
-    fill_rect(
+    crate::ui_theme::blend_rect_in(
         frame,
+        FRAME_WIDTH,
+        FRAME_HEIGHT,
         CARD_X + 4,
         HEADER_DIVIDER_Y,
         CARD_W - 8,
@@ -990,14 +1000,14 @@ fn draw_shop(
         DIVIDER_COLOR,
     );
 
-    // Header bar: Zenie on left, quantity + ESC hint right-aligned.
-    let header_y = LIST_Y + 6;
+    // Header bar: visual top at y=9 (strictly above divider y=19).
+    let header_draw_y = (LIST_Y + 5) - SMALL_GLYPH_CAP;
     draw_ascii(
         frame,
         &text.small,
         &format!("ZENIE {zenie}"),
         CARD_X + 8,
-        header_y,
+        header_draw_y,
         ALIGN_LEFT,
         GOLD_ACCENT,
     );
@@ -1009,7 +1019,7 @@ fn draw_shop(
         &text.small,
         &right_hdr,
         PRICE_RIGHT_X - right_hdr_w,
-        header_y,
+        header_draw_y,
         ALIGN_LEFT,
         CYAN_ACCENT,
     );
@@ -1024,24 +1034,28 @@ fn draw_shop(
         let row_y = ROW_START_Y + i32::try_from(row).unwrap_or(0) * ROW_PITCH;
         let selected = index == shop.cursor();
         if selected {
-            fill_rect(
+            crate::ui_theme::blend_rect_in(
                 frame,
+                FRAME_WIDTH,
+                FRAME_HEIGHT,
                 CARD_X + 4,
                 row_y,
                 CARD_W - 8,
                 ROW_HIGHLIGHT_H,
                 ROW_ACTIVE_BG,
             );
+            fill_rect(frame, CARD_X + 4, row_y, 2, ROW_HIGHLIGHT_H, GOLD_ACCENT);
         }
-        // Center glyph baseline inside the 16px row band so glyphs never touch row/box edges.
-        let drop_y = row_y + 2;
+        // Visual cap top sits at `row_y + 2` (centered inside the 16px highlight band,
+        // matching `draw_choice`'s `row_top - GLYPH_CAP + 1`).
+        let glyph_y = (row_y + 2) - GLYPH_CAP + 1;
         if selected {
             draw_ascii(
                 frame,
                 &text.large,
                 SHOP_CURSOR,
-                CARD_X + 8,
-                drop_y,
+                CARD_X + 9,
+                glyph_y,
                 ALIGN_LEFT,
                 GOLD_ACCENT,
             );
@@ -1051,8 +1065,8 @@ fn draw_shop(
                 frame,
                 &text.large,
                 units,
-                CARD_X + 20,
-                drop_y,
+                CARD_X + 21,
+                glyph_y,
                 ALIGN_LEFT,
                 RGBA_TEXT,
             );
@@ -1065,7 +1079,7 @@ fn draw_shop(
             &text.large,
             &price_units,
             PRICE_RIGHT_X - width,
-            drop_y,
+            glyph_y,
             ALIGN_LEFT,
             if selected { GOLD_ACCENT } else { RGBA_TEXT },
         );
@@ -1106,8 +1120,8 @@ fn entry_description(entry: &ShopEntry, supplies: &SupplyTable, items: &ItemTabl
     }
 }
 
-/// Draws the selected entry's stats + description in a responsive bottom card (`y=92..156`,
-/// `w=224`), word-wrapped cleanly inside interior padding with zero border overflow.
+/// Draws the selected entry's stats + description in a translucent bottom card (`y=92..156`,
+/// `w=224`), word-wrapped strictly inside interior padding with zero border overflow.
 fn draw_shop_description(
     frame: &mut [u8],
     text: &GameText,
@@ -1121,40 +1135,50 @@ fn draw_shop_description(
     const DESC_W: i32 = 224;
     const DESC_H: i32 = 64;
     const PAD_X: i32 = 8;
-    const SMALL_LINE_H: i32 = 11;
-    const DIVIDER_COLOR: [u8; 4] = [66, 94, 158, 255];
+    const SMALL_LINE_H: i32 = 10;
+    const SMALL_GLYPH_CAP: i32 = 16;
+    const GLASS_BG: [u8; 4] = [10, 18, 44, 212];
+    const GLASS_BORDER: [u8; 4] = [136, 176, 238, 255];
+    const DIVIDER_COLOR: [u8; 4] = [76, 112, 184, 210];
     const CYAN_ACCENT: [u8; 4] = [144, 224, 255, 255];
 
-    fill_rect(frame, DESC_X, DESC_Y, DESC_W, DESC_H, RGBA_BORDER);
-    fill_rect(
+    fill_rect(frame, DESC_X, DESC_Y, DESC_W, 1, GLASS_BORDER);
+    fill_rect(frame, DESC_X, DESC_Y + DESC_H - 1, DESC_W, 1, GLASS_BORDER);
+    fill_rect(frame, DESC_X, DESC_Y, 1, DESC_H, GLASS_BORDER);
+    fill_rect(frame, DESC_X + DESC_W - 1, DESC_Y, 1, DESC_H, GLASS_BORDER);
+    crate::ui_theme::blend_rect_in(
         frame,
+        FRAME_WIDTH,
+        FRAME_HEIGHT,
         DESC_X + 1,
         DESC_Y + 1,
         DESC_W - 2,
         DESC_H - 2,
-        RGBA_PANEL,
+        GLASS_BG,
     );
 
-    let mut body_y = DESC_Y + 7;
+    let mut body_top = DESC_Y + 6;
     if let Some(stats) = stat_line {
         draw_ascii(
             frame,
             &text.small,
             stats,
             DESC_X + PAD_X,
-            body_y,
+            body_top - SMALL_GLYPH_CAP,
             ALIGN_LEFT,
             CYAN_ACCENT,
         );
-        fill_rect(
+        crate::ui_theme::blend_rect_in(
             frame,
+            FRAME_WIDTH,
+            FRAME_HEIGHT,
             DESC_X + 4,
-            body_y + 11,
+            body_top + 10,
             DESC_W - 8,
             1,
             DIVIDER_COLOR,
         );
-        body_y += 15;
+        body_top += 14;
     }
 
     let Some(id) = entry_description(entry, supplies, items) else {
@@ -1166,19 +1190,19 @@ fn draw_shop_description(
         .filter(|character| !character.is_control())
         .collect();
     let wrap_width = u32::try_from(DESC_W - 2 * PAD_X).unwrap_or(0);
-    let max_rows = usize::try_from(((DESC_Y + DESC_H - 6) - body_y) / SMALL_LINE_H).unwrap_or(0);
+    let max_rows = usize::try_from(((DESC_Y + DESC_H - 6) - body_top) / SMALL_LINE_H).unwrap_or(0);
     for (row, line) in wrap(&text.small, &shown, wrap_width)
         .iter()
         .take(max_rows)
         .enumerate()
     {
-        let y = body_y + i32::try_from(row).unwrap_or(0) * SMALL_LINE_H;
+        let visual_top = body_top + i32::try_from(row).unwrap_or(0) * SMALL_LINE_H;
         draw_ascii(
             frame,
             &text.small,
             line,
             DESC_X + PAD_X,
-            y,
+            visual_top - SMALL_GLYPH_CAP,
             ALIGN_LEFT,
             RGBA_TEXT,
         );
@@ -2172,6 +2196,27 @@ mod tests {
         shop.step(&mut state, &pressed(GameButton::Down));
         let moved = draw(&shop, &state);
         assert_ne!(first, moved, "the cursor moved to the equipment row");
+
+        // BUG-0033: verify translucent glass blending AND zero text pixels leaking into the
+        // 4px gap (y=88..92) between the upper item card and lower description card.
+        let mut glass_frame = vec![200u8; FRAME_WIDTH * FRAME_HEIGHT * 4];
+        draw_shop(&mut glass_frame, &text, &supplies, &items, &shop, &state);
+        let sample_off = (12 * FRAME_WIDTH + 120) * 4;
+        assert!(
+            glass_frame[sample_off] > 20 && glass_frame[sample_off] < 100,
+            "shop card interior must blend translucently with underlying scene: {:?}",
+            &glass_frame[sample_off..sample_off + 4]
+        );
+        for y in 88..92 {
+            for x in 0..FRAME_WIDTH {
+                let off = (y * FRAME_WIDTH + x) * 4;
+                assert_eq!(
+                    &glass_frame[off..off + 4],
+                    &[200, 200, 200, 200],
+                    "no shop text/highlight may overflow into the y=88..92 card gap at ({x},{y})"
+                );
+            }
+        }
     }
 
     /// The minigame's buttons for values 0 to 5: A, B, Right, Left, Up, Down (`minigame.rs`).
