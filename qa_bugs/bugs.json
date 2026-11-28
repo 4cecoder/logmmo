@@ -1,5 +1,5 @@
 {
-  "next_id": 38,
+  "next_id": 39,
   "bugs": [
     {
       "id": "BUG-0001",
@@ -3150,6 +3150,158 @@
       "created_at": 1795892193,
       "fixed_at": 1795892829,
       "resolution": "Classified GBA A-button interact handler factories (0x0800770D/774F/7753/7759/775F/2266F) as TriggerHandlerMode::Interact so chests, chalkboards, exhibits, and shop counters never auto-open on walk-on collision, and wired accessor 113/117 saved_return warp-back so PKG 171 Sprint Records chalkboard returns cleanly to (3,11,1); verified with pkg_171_sprint_records_chalkboard_returns_to_origin_map"
+    },
+    {
+      "id": "BUG-0038",
+      "status": "fixed",
+      "category": "BUG",
+      "note": "flying on the overworld mapp has the takeoff sequence but leaves gohan in top left corner stuck and never goes to overworld for travel",
+      "screenshot": "shots/BUG-0038.png",
+      "save_snapshot": "saves/BUG-0038.eep",
+      "telemetry": {
+        "screen": "Field",
+        "map": [
+          3,
+          1,
+          1
+        ],
+        "player_pixels": [
+          28,
+          52
+        ],
+        "hp": [
+          80,
+          85
+        ],
+        "ki": [
+          85,
+          85
+        ],
+        "active_technique": 20,
+        "zenie": 150,
+        "player_pose": [
+          0,
+          0
+        ],
+        "object_count": 2,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": [
+          false,
+          true,
+          false
+        ],
+        "details": {
+          "active_cutscene": {
+            "opponent_bar": null,
+            "pending_talk": null,
+            "pending_zone": null,
+            "script_busy": false
+          },
+          "build": {
+            "arch": "aarch64",
+            "os": "macos",
+            "version": "0.1.0-alpha.5"
+          },
+          "camera_and_bounds": {
+            "camera": [
+              0,
+              0
+            ],
+            "map_size": [
+              641,
+              241
+            ]
+          },
+          "leader": {
+            "active_form": null,
+            "character_id": 10,
+            "index": 1,
+            "name": "Gohan",
+            "portrait_id": 39,
+            "sprite_profile": 97,
+            "transform_phase": "Idle"
+          },
+          "player_timers": {
+            "bonk_frames": 0,
+            "defeat_active": false,
+            "entry_fade": false,
+            "invuln_frames": 0,
+            "melee_frames": 0,
+            "supply_pickup_id": null
+          },
+          "visible_objects": [
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                208,
+                112
+              ],
+              "profile": 195,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                112,
+                208
+              ],
+              "profile": 171,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 0,
+              "placement": -1,
+              "pos": [
+                0,
+                0
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 1,
+              "placement": -1,
+              "pos": [
+                24,
+                144
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 2,
+              "placement": -1,
+              "pos": [
+                152,
+                128
+              ],
+              "profile": 0,
+              "slot": null
+            }
+          ]
+        }
+      },
+      "created_at": 1795893616,
+      "fixed_at": 1795893915,
+      "resolution": "Handled StoryEvent::SpawnFade (accessor 118 / 0x76) in cutscene_screen.rs::advance so World Map Circle takeoffs (PKG 130 -> PKG 515) fade-warp cleanly onto World Map (0, 50, 1) instead of leaving Gohan stuck at (28, 52) on (3, 1, 1); verified with pkg_130_world_map_circle_warps_to_world_map_0_50_1"
     }
   ]
 }

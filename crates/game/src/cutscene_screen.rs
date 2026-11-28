@@ -600,6 +600,22 @@ pub(crate) fn advance(
                     eprintln!("cutscene: spawn on ({group}, {area}): {error}");
                 }
             }
+            StoryEvent::SpawnFade(spawn) => {
+                // Accessor 118 (`0x76`, `cmd_spawn_fade`): fade-warp to `(group, area)` at
+                // `(x, y)` (e.g. World Map Circle takeoff PKG 130 -> PKG 515 -> World Map
+                // `(0, 50, 1)` at `(2512, 1128)`, BUG-0038).
+                flow.cards.clear();
+                if !std::mem::take(&mut flow.opening_warp_pending) {
+                    flow.fade = Fade::fade_out(WARP_FADE_OUT_TICKS);
+                    flow.warp = Some(0);
+                }
+                let target = (u8::try_from(spawn.group), u8::try_from(spawn.area));
+                if let (Ok(group), Ok(area)) = target
+                    && let Err(error) = field.script_warp(group, area, 0, (spawn.x, spawn.y))
+                {
+                    eprintln!("cutscene: spawn_fade on ({group}, {area}): {error}");
+                }
+            }
             StoryEvent::SetAreaFlag => {
                 // Accessor 113 (`0x71`): push current map/position so temporary cutaway screens
                 // (e.g. Orange Star High Sprint Records Chalkboard PKG 171 -> `(3,24,1)`) return
@@ -2521,6 +2537,55 @@ mod tests {
             field.map_key(),
             origin,
             "accessor 117 must return Gohan from (3,24,1) back to (3,11,1)"
+        );
+    }
+
+    /// BUG-0038: World Map Circle takeoff (PKG 130 -> PKG 515) emits `StoryEvent::SpawnFade`
+    /// (`accessor 118` / `0x76`) to warp Gohan onto World Map `(0, 50, 1)` at `(2512, 1128)`.
+    #[test]
+    fn pkg_130_world_map_circle_warps_to_world_map_0_50_1() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets");
+        if !crate::launcher_byor::assets_are_ready(&assets) {
+            return;
+        }
+        let origin = buus_formats::field_view::MapKey {
+            group: 3,
+            area_id: 1,
+            selector: 1,
+        };
+        let mut flow = CutsceneFlow::load(&assets).expect("cutscene flow loads");
+        let mut field = FieldScene::load_map(&assets, origin).expect("map (3,1,1) loads");
+        let state = field.live_state().clone();
+        assert!(flow.start(130, state), "PKG 130 starts");
+        let mut input = GameInput::default();
+        let mut ended = false;
+        for frame in 0..2000 {
+            let bits = if frame % 4 == 0 {
+                buus_formats::input::GameButton::A.mask()
+            } else {
+                0
+            };
+            input.advance(bits);
+            let (done, _) = advance(&mut flow, &mut field, &input);
+            if done {
+                ended = true;
+                break;
+            }
+        }
+        assert!(ended, "PKG 130 takeoff must finish cleanly");
+        assert_eq!(
+            field.map_key(),
+            buus_formats::field_view::MapKey {
+                group: 0,
+                area_id: 50,
+                selector: 1,
+            },
+            "accessor 118 SpawnFade must warp Gohan to World Map (0, 50, 1)"
+        );
+        assert_ne!(
+            field.player_pixels(),
+            (28, 52),
+            "Gohan must leave the Satan City takeoff spot and arrive on the World Map"
         );
     }
 }
