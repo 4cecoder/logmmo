@@ -85,6 +85,14 @@ pub struct CoopRoom {
     pub member_count: u8,
     pub created_at: Timestamp,
     pub last_heartbeat: Timestamp,
+    #[default(false)]
+    pub prologue_complete: bool,
+    #[default(1)]
+    pub saga_id: u8,
+    #[default(0)]
+    pub host_area: u8,
+    #[default(0)]
+    pub host_map: u8,
 }
 
 #[table(accessor = coop_member)]
@@ -97,6 +105,10 @@ pub struct CoopMember {
     pub discord_id: String,
     pub username: String,
     pub joined_at: Timestamp,
+    #[default("")]
+    pub reserved_fighter: String,
+    #[default(true)]
+    pub is_ghost: bool,
 }
 
 #[table(accessor = player_profile)]
@@ -437,12 +449,27 @@ pub fn upload_cloud_save(
             eeprom_bytes.len()
         ));
     }
+    let is_all_zero = eeprom_bytes.iter().all(|&b| b == 0);
+    let is_all_ff = eeprom_bytes.iter().all(|&b| b == 0xFF);
+    if is_all_ff {
+        return Err("Rejected blank 0xFF EEPROM image (anti-corruption guard)".into());
+    }
 
     let sha256_hex = sha256_hex(&eeprom_bytes);
     let device_label = sanitize_text(&device_label, 32, "unknown");
     let client_version = sanitize_text(&client_version, 24, "0.1.0");
 
     if let Some(existing) = ctx.db.cloud_save().discord_id().find(&session.discord_id) {
+        if is_all_zero && existing.eeprom_bytes.iter().any(|&b| b != 0) {
+            return Err("Rejected empty save overwrite over existing progress (anti-wipe guard)".into());
+        }
+        // Anti-cheat: reject non-monotonic / spoofed revision jumps
+        if expected_revision > existing.revision {
+            return Err(format!(
+                "Invalid revision jump: client sent {} but server is at {}",
+                expected_revision, existing.revision
+            ));
+        }
         // Rate limit uploads to prevent disk/bandwidth spam
         let min_next = existing.updated_at + TimeDuration::from_micros(SAVE_UPLOAD_COOLDOWN_MICROS);
         if ctx.timestamp < min_next {
@@ -547,6 +574,10 @@ pub fn host_coop_room(
         member_count: 1,
         created_at: ctx.timestamp,
         last_heartbeat: ctx.timestamp,
+        prologue_complete: false,
+        saga_id: 1,
+        host_area: 0,
+        host_map: 0,
     });
     ctx.db.coop_member().insert(CoopMember {
         identity: ctx.sender(),
@@ -554,6 +585,8 @@ pub fn host_coop_room(
         discord_id: session.discord_id.clone(),
         username: session.global_name.clone(),
         joined_at: ctx.timestamp,
+        reserved_fighter: "Goku".to_string(),
+        is_ghost: false,
     });
     award_coop_progress(ctx, &session, true);
     Ok(())
@@ -591,6 +624,8 @@ pub fn join_coop_room_by_code(ctx: &ReducerContext, join_code: String) -> Result
         discord_id: session.discord_id.clone(),
         username: session.global_name.clone(),
         joined_at: ctx.timestamp,
+        reserved_fighter: String::new(),
+        is_ghost: !room.prologue_complete,
     });
     ctx.db.coop_room().join_code().update(CoopRoom {
         member_count: room.member_count.saturating_add(1),
@@ -610,6 +645,97 @@ pub fn heartbeat_coop_room(ctx: &ReducerContext) -> Result<(), String> {
                 ctx.db.coop_room().join_code().update(CoopRoom {
                     last_heartbeat: ctx.timestamp,
                     ..room
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Reserves an exclusive Z-Fighter slot while watching/hanging out as a Prologue ghost
+/// (or claims it immediately if Prologue is already complete).
+#[reducer]
+pub fn reserve_fighter_slot(ctx: &ReducerContext, fighter: String) -> Result<(), String> {
+    let _session = require_verified_session(ctx)?;
+    let normalized = match fighter.trim().to_ascii_lowercase().as_str() {
+        "goku" => "Goku",
+        "gohan" => "Gohan",
+        "vegeta" => "Vegeta",
+        "piccolo" => "Piccolo",
+        "gotenks" => "Gotenks",
+        "trunks" => "Trunks",
+        _ => return Err("Fighter must be Goku, Gohan, Vegeta, Piccolo, Gotenks, or Trunks".into()),
+    };
+    let member = ctx
+        .db
+        .coop_member()
+        .identity()
+        .find(ctx.sender())
+        .ok_or_else(|| "Join a Co-Op room before reserving a fighter slot".to_string())?;
+    let taken = ctx
+        .db
+        .coop_member()
+        .join_code()
+        .filter(&member.join_code)
+        .any(|m| m.identity != ctx.sender() && m.reserved_fighter == normalized);
+    if taken {
+        return Err(format!("{normalized} is already reserved by another player in this room"));
+    }
+    ctx.db.coop_member().identity().update(CoopMember {
+        reserved_fighter: normalized.to_string(),
+        ..member
+    });
+    Ok(())
+}
+
+/// Host-authoritative world sim update (anti-cheat: guests cannot spoof saga/map or unlock prologue).
+#[reducer]
+pub fn sync_world_sim(
+    ctx: &ReducerContext,
+    saga_id: u8,
+    host_area: u8,
+    host_map: u8,
+    prologue_complete: bool,
+) -> Result<(), String> {
+    let _session = require_verified_session(ctx)?;
+    let member = ctx
+        .db
+        .coop_member()
+        .identity()
+        .find(ctx.sender())
+        .ok_or_else(|| "Not in a Co-Op room".to_string())?;
+    let room = ctx
+        .db
+        .coop_room()
+        .join_code()
+        .find(&member.join_code)
+        .ok_or_else(|| "Co-Op room not found".to_string())?;
+    if room.host_identity != ctx.sender() {
+        return Err("Anti-cheat: only the room host can advance world simulation state".into());
+    }
+    let next_prologue = room.prologue_complete || prologue_complete;
+    let promoted = !room.prologue_complete && next_prologue;
+    ctx.db.coop_room().join_code().update(CoopRoom {
+        saga_id: saga_id.clamp(1, 11),
+        host_area,
+        host_map,
+        prologue_complete: next_prologue,
+        last_heartbeat: ctx.timestamp,
+        ..room
+    });
+    // Promote all watching Prologue ghosts into real active fighter slots!
+    if promoted {
+        let members: Vec<CoopMember> = ctx
+            .db
+            .coop_member()
+            .join_code()
+            .filter(&member.join_code)
+            .collect();
+        for m in members {
+            if m.is_ghost {
+                ctx.db.coop_member().identity().update(CoopMember {
+                    is_ghost: false,
+                    ..m
                 });
             }
         }
