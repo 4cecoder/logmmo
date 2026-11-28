@@ -2509,65 +2509,69 @@ impl FieldScene {
         } else if self.player_state.state() == FieldState::Talk {
             &still
         } else {
-            match FieldButtons::press_action(input, FieldButtons::TECHNIQUE) {
-                Some(FieldAction::Technique) => match self.start_selected_technique() {
-                    Some(Started::Windup(windup)) => {
-                        self.player_state.begin_windup();
-                        self.windup = Some(windup);
-                    }
-                    Some(Started::Beam(beam)) => {
-                        self.player_state.begin_windup();
-                        self.beam = Some(beam);
-                    }
-                    Some(Started::Flame(flame)) => {
-                        self.player_state.begin_windup();
-                        self.flame = Some(flame);
-                    }
-                    Some(Started::Sword(sword)) => {
-                        self.sword = Some(sword);
-                    }
-                    Some(Started::Transmission(aim)) => {
-                        self.transmission = Some(aim);
-                    }
-                    Some(Started::Punch(punch)) => {
-                        self.player_state.begin_windup();
-                        self.punch = Some(punch);
-                    }
-                    Some(Started::FinalFlash(charge)) => {
-                        self.player_state.begin_windup();
-                        self.final_charge = Some(charge);
-                    }
-                    Some(Started::Transform(kind)) => {
-                        let ki_u32 = u32::from(self.stats.ki);
-                        if self.transformation.begin_toggle(kind, ki_u32).is_ok() {
-                            self.pending_sfx.push(TRANSFORM_SFX);
+            let on_world_map = self.key.group == buus_formats::world_map::WORLD_MAP_GROUP
+                && self.key.area_id == buus_formats::world_map::WORLD_MAP_AREA_ID;
+            if !on_world_map {
+                match FieldButtons::press_action(input, FieldButtons::TECHNIQUE) {
+                    Some(FieldAction::Technique) => match self.start_selected_technique() {
+                        Some(Started::Windup(windup)) => {
+                            self.player_state.begin_windup();
+                            self.windup = Some(windup);
                         }
-                    }
-                    Some(Started::SpecialAttack(attack)) => {
-                        self.player_state.begin_windup();
-                        self.special_attack = Some(attack);
-                    }
-                    None => {}
-                },
-                Some(FieldAction::Talk | FieldAction::CycleTechnique | FieldAction::HoldDrain)
-                | None => {}
-            }
-            if FieldButtons::press_action(input, FieldButtons::TALK).is_some() {
-                self.pending_talk = self.talk_target();
-                if self.pending_talk.is_some() {
-                    self.player_state.begin_talk();
-                } else if self.stats.hp != 0 && !self.is_inside_save_circle() {
-                    // The original draws the pose's sound variant here (`FUN_0803FACC(2)`), so the draw is
-                    // taken to keep the random sequence in step.
-                    self.rng.next_range(2);
-                    self.player_state.begin_pose();
-                    self.melee_frames = MELEE_FRAMES;
-                    self.melee_combo = (self.melee_combo + 1) % 3;
-                    self.perform_basic_melee_strike();
+                        Some(Started::Beam(beam)) => {
+                            self.player_state.begin_windup();
+                            self.beam = Some(beam);
+                        }
+                        Some(Started::Flame(flame)) => {
+                            self.player_state.begin_windup();
+                            self.flame = Some(flame);
+                        }
+                        Some(Started::Sword(sword)) => {
+                            self.sword = Some(sword);
+                        }
+                        Some(Started::Transmission(aim)) => {
+                            self.transmission = Some(aim);
+                        }
+                        Some(Started::Punch(punch)) => {
+                            self.player_state.begin_windup();
+                            self.punch = Some(punch);
+                        }
+                        Some(Started::FinalFlash(charge)) => {
+                            self.player_state.begin_windup();
+                            self.final_charge = Some(charge);
+                        }
+                        Some(Started::Transform(kind)) => {
+                            let ki_u32 = u32::from(self.stats.ki);
+                            if self.transformation.begin_toggle(kind, ki_u32).is_ok() {
+                                self.pending_sfx.push(TRANSFORM_SFX);
+                            }
+                        }
+                        Some(Started::SpecialAttack(attack)) => {
+                            self.player_state.begin_windup();
+                            self.special_attack = Some(attack);
+                        }
+                        None => {}
+                    },
+                    Some(FieldAction::Talk | FieldAction::CycleTechnique | FieldAction::HoldDrain)
+                    | None => {}
                 }
-            }
-            if FieldButtons::press_action(input, FieldButtons::CYCLE).is_some() {
-                self.cycle_technique();
+                if FieldButtons::press_action(input, FieldButtons::TALK).is_some() {
+                    self.pending_talk = self.talk_target();
+                    if self.pending_talk.is_some() {
+                        self.player_state.begin_talk();
+                    } else if self.stats.hp != 0 && !self.is_inside_save_circle() {
+                        // The original draws the pose's sound variant here (`FUN_0803FACC(2)`), so the draw is
+                        // taken to keep the random sequence in step.
+                        self.rng.next_range(2);
+                        self.player_state.begin_pose();
+                        self.melee_frames = MELEE_FRAMES;
+                        self.melee_combo = (self.melee_combo + 1) % 3;
+                        self.perform_basic_melee_strike();
+                    }
+                }
+                if FieldButtons::press_action(input, FieldButtons::CYCLE).is_some() {
+                    self.cycle_technique();
+                }
             }
             // Stationary R-button Super Saiyan transform/revert shortcut (Android Flare orb + macOS R):
             if input.just_pressed(GameButton::R)
