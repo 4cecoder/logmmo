@@ -22,13 +22,20 @@ use buus_formats::text::Font;
 
 use crate::cutscene_screen::CutsceneFlow;
 use crate::field_screen::FieldScene;
-use crate::game_text::{ALIGN_CENTRE, ALIGN_LEFT, GameText, draw_ascii, draw_text};
+use crate::game_text::{ALIGN_CENTRE, ALIGN_LEFT, GameText, draw_ascii, draw_text, fill_rect_in};
 use crate::gameplay::GameImage;
 use crate::menu_screen::{MenuFlow, RGBA_SELECTED, RGBA_TEXT};
 use crate::player_input::PlayerInput;
 use crate::screen::Screen;
 use crate::sfx::PlaySfx;
 use crate::soundtrack::{OPENING_SONG, Soundtrack};
+use crate::ui_theme::{
+    BORDER_SLATE, CRIMSON_BRIGHT, CRIMSON_DEEP, CYAN_BRIGHT, CYAN_SOFT, DIVIDER_LINE, GOLD_BRIGHT,
+    GOLD_CREAM, GOLD_DEEP, GOLD_PRIMARY, TEXT_BODY, TEXT_MUTED, VERSION_BADGE, draw_footer_bar,
+    draw_glass_card, draw_idle_row, draw_in_box, draw_in_box_shadow, draw_pointer_arrow,
+    draw_selected_pill, draw_toggle_pill, init_widescreen_backdrop, safe_margin_x,
+    units_to_clean_string,
+};
 
 const TITLE_X: i32 = 0x78;
 
@@ -287,6 +294,7 @@ pub fn tick_save_select(
 pub fn render_save_select(
     mut flow: ResMut<SaveSelectFlow>,
     menus: Res<MenuFlow>,
+    display: Option<Res<crate::display::DisplayViewport>>,
     text: Res<GameText>,
     image: Res<GameImage>,
     mut images: ResMut<Assets<Image>>,
@@ -294,11 +302,345 @@ pub fn render_save_select(
     let Some(state) = flow.state.as_ref() else {
         return;
     };
-    let frame = compose(state, &menus.background, &text);
-    if let Some(mut target) = images.get_mut(&image.0) {
-        crate::display::write_game_image(&mut target, buus_formats::gba::FRAME_WIDTH as u32, buus_formats::gba::FRAME_HEIGHT as u32, frame.clone());
+    let viewport = display.map_or(buus_formats::field_camera::GBA_VIEWPORT, |d| d.viewport);
+    if viewport == buus_formats::field_camera::GBA_VIEWPORT {
+        let frame = compose(state, &menus.background, &text);
+        if let Some(mut target) = images.get_mut(&image.0) {
+            crate::display::write_game_image(
+                &mut target,
+                buus_formats::gba::FRAME_WIDTH as u32,
+                buus_formats::gba::FRAME_HEIGHT as u32,
+                frame.clone(),
+            );
+        }
+        flow.last_frame = Some(frame);
+        return;
     }
-    flow.last_frame = Some(frame);
+    let vw = usize::try_from(viewport.width).unwrap_or(426);
+    let vh = usize::try_from(viewport.height).unwrap_or(240);
+    let frame = compose_widescreen_save(state, &text, vw, vh);
+    if let Some(mut target) = images.get_mut(&image.0) {
+        crate::display::write_game_image(&mut target, viewport.width, viewport.height, frame);
+    }
+    // Keep a 240x160 backdrop snapshot for the opening cutscene fade-out.
+    flow.last_frame = Some(compose(state, &menus.background, &text));
+}
+
+fn line_to_string(text: &GameText, content: LineContent) -> String {
+    match content {
+        LineContent::Text(id) => {
+            let s = units_to_clean_string(text.string(id));
+            if !s.is_empty() {
+                return s.to_uppercase();
+            }
+            match id {
+                7 => "SAVE GAME".to_string(),
+                9 => "SELECT GAME".to_string(),
+                10 => "NEW GAME".to_string(),
+                11 => "DELETE GAME".to_string(),
+                13 => "EMPTY SLOT".to_string(),
+                _ => "SAVE SLOT".to_string(),
+            }
+        }
+        LineContent::Number(n) => format!("{n}"),
+        LineContent::PlayTime { minutes, seconds } => format!("{minutes}:{seconds:02}"),
+    }
+}
+
+/// Composes the 16:9 / 20:9 widescreen remastered Save Select / Save Game screen using the shared
+/// Capsule Corp obsidian-navy glass theme.
+pub fn compose_widescreen_save(
+    state: &SaveSelect,
+    text: &GameText,
+    vw: usize,
+    vh: usize,
+) -> Vec<u8> {
+    let view = state.view();
+    let mut frame = init_widescreen_backdrop(vw, vh, None);
+    let w = i32::try_from(vw).unwrap_or(426);
+    let h = i32::try_from(vh).unwrap_or(240);
+    let margin = safe_margin_x(w);
+    let card_w = (w - margin * 2).min(380).max(280);
+    let x0 = (w - card_w) / 2;
+
+    let delete_mode = matches!(view.title.content, LineContent::Text(11));
+    let header_accent = if delete_mode {
+        CRIMSON_BRIGHT
+    } else {
+        GOLD_PRIMARY
+    };
+    let corner_accent = if delete_mode {
+        CRIMSON_DEEP
+    } else {
+        CYAN_BRIGHT
+    };
+
+    // Top gold/crimson accent rail
+    fill_rect_in(&mut frame, vw, vh, 0, 0, w, 2, header_accent);
+    fill_rect_in(&mut frame, vw, vh, 0, 2, w, 1, GOLD_DEEP);
+
+    // 1. Top Header Glass Card
+    let hdr_y = 10;
+    let hdr_h = 28;
+    draw_glass_card(
+        &mut frame,
+        vw,
+        vh,
+        x0,
+        hdr_y,
+        card_w,
+        hdr_h,
+        header_accent,
+        corner_accent,
+    );
+    fill_rect_in(
+        &mut frame,
+        vw,
+        vh,
+        x0 + 6,
+        hdr_y + 6,
+        3,
+        hdr_h - 12,
+        header_accent,
+    );
+    let title_str = line_to_string(text, view.title.content);
+    draw_in_box_shadow(
+        &mut frame,
+        vw,
+        vh,
+        &text.large,
+        &title_str,
+        x0 + 16,
+        hdr_y,
+        hdr_h,
+        ALIGN_LEFT,
+        if delete_mode {
+            CRIMSON_BRIGHT
+        } else {
+            GOLD_BRIGHT
+        },
+    );
+    draw_toggle_pill(
+        &mut frame,
+        vw,
+        vh,
+        &text.small,
+        x0 + card_w - 74,
+        hdr_y + 6,
+        66,
+        16,
+        !delete_mode,
+        "3 SLOTS",
+        "DELETE",
+    );
+
+    // 2. Save Slot Glass Container
+    let body_y = hdr_y + hdr_h + 10;
+    let body_h = (h - 26 - body_y).max(132);
+    draw_glass_card(
+        &mut frame,
+        vw,
+        vh,
+        x0,
+        body_y,
+        card_w,
+        body_h,
+        BORDER_SLATE,
+        CYAN_BRIGHT,
+    );
+
+    let slot_x = x0 + 12;
+    let slot_w = card_w - 24;
+    let slot_h = 54;
+    let slot_pitch = 62;
+    let slot_y0 = body_y + 14;
+
+    for (idx, row) in view.rows.iter().enumerate() {
+        let sy = slot_y0 + i32::try_from(idx).unwrap_or(0) * slot_pitch;
+        if sy + slot_h > body_y + body_h - 6 {
+            break;
+        }
+        if row.selected {
+            if delete_mode {
+                draw_glass_card(
+                    &mut frame,
+                    vw,
+                    vh,
+                    slot_x,
+                    sy,
+                    slot_w,
+                    slot_h,
+                    CRIMSON_BRIGHT,
+                    CRIMSON_DEEP,
+                );
+                draw_pointer_arrow(&mut frame, vw, vh, slot_x + 9, sy + slot_h / 2, CRIMSON_BRIGHT);
+            } else {
+                draw_selected_pill(&mut frame, vw, vh, slot_x, sy, slot_w, slot_h, true);
+            }
+        } else {
+            draw_idle_row(&mut frame, vw, vh, slot_x, sy, slot_w, slot_h);
+        }
+
+        let mut slot_num = String::new();
+        let mut status_lbl = String::new();
+        let mut play_time = String::new();
+        for line in &row.lines {
+            match line.content {
+                LineContent::Number(n) => slot_num = format!("SLOT {n}"),
+                LineContent::PlayTime { minutes, seconds } => {
+                    play_time = format!("TIME {minutes}:{seconds:02}");
+                }
+                LineContent::Text(_) => {
+                    status_lbl = line_to_string(text, line.content);
+                }
+            }
+        }
+        if slot_num.is_empty() {
+            slot_num = format!("SLOT {}", idx + 1);
+        }
+        if status_lbl.is_empty() {
+            status_lbl = if play_time.is_empty() {
+                "NEW GAME".to_string()
+            } else {
+                "SAVED ADVENTURE".to_string()
+            };
+        }
+
+        // Slot badge on left
+        let badge_w = 56;
+        draw_toggle_pill(
+            &mut frame,
+            vw,
+            vh,
+            &text.small,
+            slot_x + 20,
+            sy + 18,
+            badge_w,
+            18,
+            row.selected && !delete_mode,
+            &slot_num,
+            &slot_num,
+        );
+
+        // Main slot title / status
+        draw_in_box_shadow(
+            &mut frame,
+            vw,
+            vh,
+            &text.small,
+            &status_lbl,
+            slot_x + 20 + badge_w + 12,
+            sy + 8,
+            20,
+            ALIGN_LEFT,
+            if row.selected { GOLD_CREAM } else { TEXT_BODY },
+        );
+
+        // Play time or empty hint below
+        let sub_text = if play_time.is_empty() {
+            "PRESS A TO START A NEW ADVENTURE".to_string()
+        } else {
+            play_time
+        };
+        draw_in_box(
+            &mut frame,
+            vw,
+            vh,
+            &text.small,
+            &sub_text,
+            slot_x + 20 + badge_w + 12,
+            sy + 28,
+            18,
+            ALIGN_LEFT,
+            if row.selected { CYAN_SOFT } else { TEXT_MUTED },
+        );
+    }
+
+    // Subtle scroll indicators when slot 3 is above/below
+    if view.up_arrow {
+        draw_in_box(
+            &mut frame,
+            vw,
+            vh,
+            &text.small,
+            "^ MORE ABOVE",
+            w / 2,
+            body_y + 2,
+            12,
+            ALIGN_CENTRE,
+            CYAN_BRIGHT,
+        );
+    }
+    if view.down_arrow {
+        draw_in_box(
+            &mut frame,
+            vw,
+            vh,
+            &text.small,
+            "v MORE BELOW",
+            w / 2,
+            body_y + body_h - 14,
+            12,
+            ALIGN_CENTRE,
+            CYAN_BRIGHT,
+        );
+    }
+
+    // Delete confirmation modal card
+    if let Some(slot) = view.confirm_delete {
+        let mw = (card_w - 40).min(290);
+        let mh = 44;
+        let mx = (w - mw) / 2;
+        let my = (h - mh) / 2;
+        draw_glass_card(
+            &mut frame,
+            vw,
+            vh,
+            mx,
+            my,
+            mw,
+            mh,
+            CRIMSON_BRIGHT,
+            GOLD_BRIGHT,
+        );
+        let prompt = format!("DELETE SLOT {}?", slot + 1);
+        draw_in_box_shadow(
+            &mut frame,
+            vw,
+            vh,
+            &text.small,
+            &prompt,
+            w / 2,
+            my + 5,
+            16,
+            ALIGN_CENTRE,
+            CRIMSON_BRIGHT,
+        );
+        fill_rect_in(&mut frame, vw, vh, mx + 16, my + 22, mw - 32, 1, DIVIDER_LINE);
+        draw_in_box(
+            &mut frame,
+            vw,
+            vh,
+            &text.small,
+            "[A] CONFIRM DELETE   [B] CANCEL",
+            w / 2,
+            my + 24,
+            16,
+            ALIGN_CENTRE,
+            GOLD_CREAM,
+        );
+    }
+
+    // 3. Footer Bar
+    draw_footer_bar(
+        &mut frame,
+        vw,
+        vh,
+        &text.small,
+        "[UP/DN] SLOT  [A] OPEN  [SEL] DEL  [B] BACK",
+        VERSION_BADGE,
+    );
+    frame
 }
 
 fn compose(state: &SaveSelect, _background: &[u8], text: &GameText) -> Vec<u8> {
