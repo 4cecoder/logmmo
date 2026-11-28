@@ -1140,10 +1140,29 @@ pub fn draw_coop_overlay(
     }
     let key = field.map_key();
     let here = MapLocation::new(key.group, key.area_id, key.selector);
+    let prologue_ghost_mode = coop.snapshot().is_some_and(|s| !s.prologue_complete);
 
     for peer in coop.remote_peers_on_map(here) {
         let sx = peer.x - camera.0;
         let sy = peer.y - camera.1;
+        // During Prologue (Saga 1), render co-op guests as translucent cyan spirit ghosts
+        // tethered to the host's room so they can watch/follow without breaking prologue triggers.
+        let ghost_patch = if prologue_ghost_mode {
+            let x0 = (sx - 20).clamp(0, width as i32) as usize;
+            let y0 = (sy - 32).clamp(0, height as i32) as usize;
+            let x1 = (sx + 20).clamp(0, width as i32) as usize;
+            let y1 = (sy + 12).clamp(0, height as i32) as usize;
+            let mut bg = Vec::with_capacity((x1 - x0) * (y1 - y0) * 4);
+            for py in y0..y1 {
+                let start = (py * width + x0) * 4;
+                let end = (py * width + x1) * 4;
+                bg.extend_from_slice(&frame[start..end]);
+            }
+            Some((x0, y0, x1, y1, bg))
+        } else {
+            None
+        };
+
         let drew_sprite = field.draw_remote_peer_sprite_in(
             frame,
             width,
@@ -1154,7 +1173,11 @@ pub fn draw_coop_overlay(
             peer.x,
             peer.y,
         );
-        let accent = character_color(peer.character);
+        let accent = if prologue_ghost_mode {
+            [110, 225, 255, 160]
+        } else {
+            character_color(peer.character)
+        };
         if !drew_sprite {
             fill_rect_in(
                 frame,
@@ -1164,9 +1187,30 @@ pub fn draw_coop_overlay(
                 sy - 14,
                 12,
                 14,
-                [16, 16, 24, 220],
+                [16, 16, 24, if prologue_ghost_mode { 110 } else { 220 }],
             );
             fill_rect_in(frame, width, height, sx - 5, sy - 13, 10, 12, accent);
+        }
+        if let Some((x0, y0, x1, y1, bg)) = ghost_patch {
+            let row_w = x1 - x0;
+            for (dy, py) in (y0..y1).enumerate() {
+                for (dx, px) in (x0..x1).enumerate() {
+                    let f_idx = (py * width + px) * 4;
+                    let b_idx = (dy * row_w + dx) * 4;
+                    if frame[f_idx..f_idx + 3] != bg[b_idx..b_idx + 3] {
+                        // 50% translucent spirit ghost blend with subtle cyan aura tint
+                        let sr = u16::from(frame[f_idx]);
+                        let sg = u16::from(frame[f_idx + 1]);
+                        let sb = u16::from(frame[f_idx + 2]);
+                        let tr = (sr * 3 + 110) / 4;
+                        let tg = (sg * 3 + 225) / 4;
+                        let tb = (sb * 3 + 255) / 4;
+                        frame[f_idx] = ((u16::from(bg[b_idx]) + tr) / 2) as u8;
+                        frame[f_idx + 1] = ((u16::from(bg[b_idx + 1]) + tg) / 2) as u8;
+                        frame[f_idx + 2] = ((u16::from(bg[b_idx + 2]) + tb) / 2) as u8;
+                    }
+                }
+            }
         }
         let bar_w = 18;
         let filled = if peer.max_hp > 0 {
@@ -1175,30 +1219,41 @@ pub fn draw_coop_overlay(
             0
         }
         .clamp(0, bar_w);
-        fill_rect_in(
-            frame,
-            width,
-            height,
-            sx - 9,
-            sy - 24,
-            bar_w + 2,
-            4,
-            [12, 12, 18, 220],
-        );
-        fill_rect_in(
-            frame,
-            width,
-            height,
-            sx - 8,
-            sy - 23,
-            filled,
-            2,
-            [64, 224, 96, 255],
-        );
+        if !prologue_ghost_mode {
+            fill_rect_in(
+                frame,
+                width,
+                height,
+                sx - 9,
+                sy - 24,
+                bar_w + 2,
+                4,
+                [12, 12, 18, 220],
+            );
+            fill_rect_in(
+                frame,
+                width,
+                height,
+                sx - 8,
+                sy - 23,
+                filled,
+                2,
+                [64, 224, 96, 255],
+            );
+        }
 
-        let label = match peer.character {
-            Some(ch) => format!("{} ({})", peer.name, ch.display_name()),
-            None => peer.name.clone(),
+        let label = if prologue_ghost_mode {
+            format!("{} [GHOST]", peer.name)
+        } else {
+            match peer.character {
+                Some(ch) => format!("{} ({})", peer.name, ch.display_name()),
+                None => peer.name.clone(),
+            }
+        };
+        let label_rgba = if prologue_ghost_mode {
+            [140, 235, 255, 255]
+        } else {
+            [255, 255, 255, 255]
         };
         draw_ascii_in(
             frame,
@@ -1209,7 +1264,7 @@ pub fn draw_coop_overlay(
             sx - 12,
             sy - 33,
             ALIGN_LEFT,
-            [255, 255, 255, 255],
+            label_rgba,
         );
     }
 
