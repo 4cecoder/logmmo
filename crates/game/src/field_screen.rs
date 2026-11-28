@@ -1858,7 +1858,9 @@ impl FieldScene {
             return;
         }
         let inside = zones.iter().enumerate().find_map(|(index, zone)| {
-            if self.unlinked_zones.contains(&index) {
+            if self.unlinked_zones.contains(&index)
+                || zone.handler_mode == transitions::TriggerHandlerMode::Interact
+            {
                 return None;
             }
             (zone.package_id(&self.zone_packages).is_some()
@@ -1879,6 +1881,22 @@ impl FieldScene {
             }
         }
         if !a_pressed || self.talk_target().is_some() {
+            return;
+        }
+        // A-button interact package zones (chests, chalkboards like Sprint Records `(3,11,3)`,
+        // exhibits, Z-Mart shop counters) only fire on explicit A press (`BUG-0037`).
+        if let Some(index) = zones.iter().enumerate().rev().find_map(|(index, zone)| {
+            if self.unlinked_zones.contains(&index)
+                || zone.handler_mode != transitions::TriggerHandlerMode::Interact
+            {
+                return None;
+            }
+            (zone.package_id(&self.zone_packages).is_some()
+                && zone.contains(x, y)
+                && zone.passes(&self.state, &self.gates))
+                .then_some(index)
+        }) {
+            self.pending_zone = zones[index].package_id(&self.zone_packages);
             return;
         }
         // The list walker tests the objects from the last to the first, and the first that passes runs.
@@ -4180,8 +4198,29 @@ impl FieldScene {
                 continue;
             };
             // The original keeps the dead fighter in the world list (count 5 after the cave kill) for
-            // its package to talk and walk.
-            object.stand_down();
+            // Bosses whose defeat package contains post-fight dialogue (e.g. Olibu PKG 90)
+            // stand down so they remain visible to speak; scripted thugs whose defeat package
+            // only sets a kill-counter flag (e.g. Satan City bank robbers PKG 126 & 127)
+            // despawn in their defeat burst so they don't stand frozen covering the cutscene
+            // (BUG-0034 & BUG-0035).
+            let has_defeat_dialogue = self.sequences.sequence(package).is_some_and(|seq| {
+                seq.records().any(|record| {
+                    matches!(
+                        record.kind,
+                        buus_formats::sequence::RecordKind::Text
+                            | buus_formats::sequence::RecordKind::PoolText
+                            | buus_formats::sequence::RecordKind::FormattedText
+                            | buus_formats::sequence::RecordKind::FormattedPoolText
+                            | buus_formats::sequence::RecordKind::Choice
+                    )
+                })
+            });
+            if has_defeat_dialogue {
+                object.stand_down();
+            } else {
+                object.visible = false;
+                object.defeated = true;
+            }
             if self.pending_defeat.is_none() {
                 self.pending_defeat = Some(package);
             } else {
@@ -4875,6 +4914,7 @@ pub struct FieldExits<'w> {
 pub fn tick_field(
     input: Res<PlayerInput>,
     keys: Option<Res<bevy::prelude::ButtonInput<bevy::prelude::KeyCode>>>,
+    mut prev_hotkeys: bevy::prelude::Local<(bool, bool)>,
     mut field: ResMut<FieldScene>,
     mut exits: FieldExits,
     mut menus: ResMut<MenuFlow>,
@@ -4882,19 +4922,26 @@ pub fn tick_field(
     mut soundtrack: ResMut<Soundtrack>,
     mut sfx: MessageWriter<PlaySfx>,
 ) {
+    let i_down = keys
+        .as_deref()
+        .is_some_and(|k| k.pressed(bevy::prelude::KeyCode::KeyI));
+    let c_down = keys
+        .as_deref()
+        .is_some_and(|k| k.pressed(bevy::prelude::KeyCode::KeyC));
+    let i_edge = i_down && !prev_hotkeys.0;
+    let c_edge = c_down && !prev_hotkeys.1;
+    *prev_hotkeys = (i_down, c_down);
     if field.tick_defeat(input.just_pressed(GameButton::A)) {
         return_to_title(&mut menus, &mut screen);
         return;
     }
-    let hotkey_tab = keys.as_deref().and_then(|k| {
-        if k.just_pressed(bevy::prelude::KeyCode::KeyI) {
-            Some(buus_formats::pause_menu::PauseTab::Inventory)
-        } else if k.just_pressed(bevy::prelude::KeyCode::KeyC) {
-            Some(buus_formats::pause_menu::PauseTab::Status)
-        } else {
-            None
-        }
-    });
+    let hotkey_tab = if i_edge {
+        Some(buus_formats::pause_menu::PauseTab::Inventory)
+    } else if c_edge {
+        Some(buus_formats::pause_menu::PauseTab::Status)
+    } else {
+        None
+    };
     if !field.defeat_running()
         && (input.just_pressed(GameButton::Start) || hotkey_tab.is_some())
         && open_from_field(&field, &mut exits.pause, menus.options())

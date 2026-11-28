@@ -288,6 +288,7 @@ pub fn window_cursor_to_game_pixels(
 pub fn tick_pause(
     input: Res<PlayerInput>,
     keys: Option<Res<bevy::prelude::ButtonInput<bevy::prelude::KeyCode>>>,
+    mut prev_hotkeys: bevy::prelude::Local<(bool, bool)>,
     mouse: Option<Res<ButtonInput<MouseButton>>>,
     windows: Query<&Window, With<PrimaryWindow>>,
     display: Option<Res<crate::display::DisplayViewport>>,
@@ -298,19 +299,35 @@ pub fn tick_pause(
     mut exits: PauseExits,
     mut sfx: MessageWriter<PlaySfx>,
 ) {
+    let i_down = keys
+        .as_deref()
+        .is_some_and(|k| k.pressed(bevy::prelude::KeyCode::KeyI));
+    let c_down = keys
+        .as_deref()
+        .is_some_and(|k| k.pressed(bevy::prelude::KeyCode::KeyC));
+    let i_edge = i_down && !prev_hotkeys.0;
+    let c_edge = c_down && !prev_hotkeys.1;
+    *prev_hotkeys = (i_down, c_down);
     let Some(menu) = flow.menu.as_mut() else {
         *screen = Screen::Field;
         return;
     };
     let on_options = menu.tab() == PauseTab::Options;
     let before = menu.options();
-    // Modern PC hotkey: pressing I while on Inventory closes Pause immediately.
-    let hotkey_close = keys
-        .as_deref()
-        .is_some_and(|k| {
-            (k.just_pressed(bevy::prelude::KeyCode::KeyI) && menu.tab() == PauseTab::Inventory)
-                || (k.just_pressed(bevy::prelude::KeyCode::KeyC) && menu.tab() == PauseTab::Status)
-        });
+    // Modern PC hotkey: pressing I switches to Inventory (or closes Pause if already on Inventory).
+    let hotkey_close =
+        (i_edge && menu.tab() == PauseTab::Inventory) || (c_edge && menu.tab() == PauseTab::Status);
+    if i_edge && menu.tab() != PauseTab::Inventory {
+        menu.select_tab(PauseTab::Inventory);
+        sfx.write(PlaySfx(
+            buus_formats::menus::SoundEffect::Move.bank_index() as usize,
+        ));
+    } else if c_edge && menu.tab() != PauseTab::Status {
+        menu.select_tab(PauseTab::Status);
+        sfx.write(PlaySfx(
+            buus_formats::menus::SoundEffect::Move.bank_index() as usize,
+        ));
+    }
     let click_tap = mouse
         .as_deref()
         .is_some_and(|m| m.just_pressed(MouseButton::Left))

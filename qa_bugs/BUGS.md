@@ -3,19 +3,11 @@
 Generated automatically by the in-game `F2` Bug Reporter and `scripts/bugs.py`.
 Agents: run `uv run python scripts/bugs.py fix <BUG-ID> "<resolution>"` to clear an item live in-game.
 
-## Open Bugs (3)
+## Open Bugs (0)
 
-- [ ] **BUG-0034** `[BUG]` Map `(3,1,1)` @ `(254,130)` Tech `6` HP `80/85`
-  - Note: enemies dont fall or something after being defeated they just are frozen from animating while standing everyone comes back nicely ... but still feels buggy in the scene
-  - Screenshot: [shots/BUG-0034.png](file:///Users/fource/Games/logmmo/qa_bugs/shots/BUG-0034.png)
-- [ ] **BUG-0035** `[BUG]` Map `(3,1,1)` @ `(376,88)` Tech `6` HP `80/85`
-  - Note: look the guys are covering the videl meeting
-  - Screenshot: [shots/BUG-0035.png](file:///Users/fource/Games/logmmo/qa_bugs/shots/BUG-0035.png)
-- [ ] **BUG-0036** `[BUG]` Map `(3,10,1)` @ `(146,181)` Tech `6` HP `80/85`
-  - Note: saving game seems to be more glittchy than usual and annoying to get out of after done saving theres not any good feedback of status of saving just blinky glitchy nonesense
-  - Screenshot: [shots/BUG-0036.png](file:///Users/fource/Games/logmmo/qa_bugs/shots/BUG-0036.png)
+_No open bugs._
 
-## Fixed / Cleared (33)
+## Fixed / Cleared (37)
 
 - [x] **BUG-0001** `[BUG]` can't get to the inventory menu on pc -> _Extracted header+0x04 256-byte palette_remap tables across all 65 palette-shifted profiles in sprite_extract.rs and extract-sprites.rs (a43112c), preserving King Yemma 96x64 multi-OAM sprites_
 - [x] **BUG-0002** `[BUG]` when i open a chest character doesn't raise the item above head like it does in rom -> _Triggered SupplyPickupEffect overhead item-raise celebration (slot 12 + floating glowing item + sparkles) on chest pickups_
@@ -50,3 +42,7 @@ Agents: run `uv run python scripts/bugs.py fix <BUG-ID> "<resolution>"` to clear
 - [x] **BUG-0031** `[BUG]` ui for merchanting system seems to be not reactive ui like tailwindcss -> _Redesigned merchanting UI in cutscene_screen.rs::draw_shop + draw_shop_description as a responsive stacked two-card layout (224px wide, active row highlight bar, gold/cyan header with ESC:BACK hint, clean stat-preview divider, zero border clipping)_
 - [x] **BUG-0032** `[BUG]` can't easily exit the merchanting menu's with escape button on pc -> _Wired ChoiceMenu::step_cancelable + StoryHost::set_choice_word(-1) (GBA FUN_0800AE74) in cutscene_screen.rs so Escape/Backspace/B cleanly exits both merchant item lists and Buy/Sell/Items choice menus on PC_
 - [x] **BUG-0033** `[BUG]` item selector not transparent ui/ux needs to be maximized also the last item's text hangs outside the bounoding box -> _Switched shop and choice menus in cutscene_screen.rs to translucent Capsule Corp glass (blend_rect_in alpha=212) with exact GLYPH_CAP=14 / SMALL_GLYPH_CAP=16 vertical alignment so active row highlight pills align cleanly with item text and zero text leaks outside card bounds; verified with pixel-bounds and translucency test_
+- [x] **BUG-0034** `[BUG]` enemies dont fall or something after being defeated they just are frozen from animating while standing everyone comes back nicely ... but still feels buggy in the scene -> _Despawned scripted thugs whose defeat package has no post-fight dialogue (e.g. Bank Robbers PKG 126 & 127) cleanly in their defeat burst instead of standing frozen on screen_
+- [x] **BUG-0035** `[BUG]` look the guys are covering the videl meeting -> _Defeated Bank Robbers (PKG 126 & 127) now despawn immediately in their defeat burst so they never stand over Gohan and Videl during PKG 128_
+- [x] **BUG-0036** `[BUG]` saving game seems to be more glittchy than usual and annoying to get out of after done saving theres not any good feedback of status of saving just blinky glitchy nonesense -> _Added 0.6s emerald 'GAME SAVED TO SLOT N!' confirmation banner in save_screen.rs and consumed A/B button press edges on Save and Cancel so returning to Field never re-triggers the Save Circle_
+- [x] **BUG-0037** `[BUG]` when walking up to drawing board or chests or anything it automatically opens when colliding with player and i cant exit some interactions to the main room and it glitches -> _Classified GBA A-button interact handler factories (0x0800770D/774F/7753/7759/775F/2266F) as TriggerHandlerMode::Interact so chests, chalkboards, exhibits, and shop counters never auto-open on walk-on collision, and wired accessor 113/117 saved_return warp-back so PKG 171 Sprint Records chalkboard returns cleanly to (3,11,1); verified with pkg_171_sprint_records_chalkboard_returns_to_origin_map_

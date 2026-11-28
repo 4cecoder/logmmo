@@ -1,5 +1,5 @@
 {
-  "next_id": 37,
+  "next_id": 38,
   "bugs": [
     {
       "id": "BUG-0001",
@@ -2594,7 +2594,7 @@
     },
     {
       "id": "BUG-0034",
-      "status": "open",
+      "status": "fixed",
       "category": "BUG",
       "note": "enemies dont fall or something after being defeated they just are frozen from animating while standing everyone comes back nicely ... but still feels buggy in the scene",
       "screenshot": "shots/BUG-0034.png",
@@ -2779,11 +2779,13 @@
           ]
         }
       },
-      "created_at": 1795891994
+      "created_at": 1795891994,
+      "fixed_at": 1795892829,
+      "resolution": "Despawned scripted thugs whose defeat package has no post-fight dialogue (e.g. Bank Robbers PKG 126 & 127) cleanly in their defeat burst instead of standing frozen on screen"
     },
     {
       "id": "BUG-0035",
-      "status": "open",
+      "status": "fixed",
       "category": "BUG",
       "note": "look the guys are covering the videl meeting",
       "screenshot": "shots/BUG-0035.png",
@@ -2981,11 +2983,13 @@
           ]
         }
       },
-      "created_at": 1795892012
+      "created_at": 1795892012,
+      "fixed_at": 1795892829,
+      "resolution": "Defeated Bank Robbers (PKG 126 & 127) now despawn immediately in their defeat burst so they never stand over Gohan and Videl during PKG 128"
     },
     {
       "id": "BUG-0036",
-      "status": "open",
+      "status": "fixed",
       "category": "BUG",
       "note": "saving game seems to be more glittchy than usual and annoying to get out of after done saving theres not any good feedback of status of saving just blinky glitchy nonesense",
       "screenshot": "shots/BUG-0036.png",
@@ -3061,7 +3065,91 @@
           "visible_objects": []
         }
       },
-      "created_at": 1795892080
+      "created_at": 1795892080,
+      "fixed_at": 1795892829,
+      "resolution": "Added 0.6s emerald 'GAME SAVED TO SLOT N!' confirmation banner in save_screen.rs and consumed A/B button press edges on Save and Cancel so returning to Field never re-triggers the Save Circle"
+    },
+    {
+      "id": "BUG-0037",
+      "status": "fixed",
+      "category": "BUG",
+      "note": "when walking up to drawing board or chests or anything it automatically opens when colliding with player and i cant exit some interactions to the main room and it glitches",
+      "screenshot": "shots/BUG-0037.png",
+      "save_snapshot": "saves/BUG-0037.eep",
+      "telemetry": {
+        "screen": "Field",
+        "map": [
+          3,
+          24,
+          1
+        ],
+        "player_pixels": [
+          28,
+          74
+        ],
+        "hp": [
+          80,
+          85
+        ],
+        "ki": [
+          49,
+          85
+        ],
+        "active_technique": 6,
+        "zenie": 150,
+        "player_pose": [
+          0,
+          0
+        ],
+        "object_count": 0,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": [],
+        "details": {
+          "active_cutscene": {
+            "opponent_bar": null,
+            "pending_talk": null,
+            "pending_zone": null,
+            "script_busy": false
+          },
+          "build": {
+            "arch": "aarch64",
+            "os": "macos",
+            "version": "0.1.0-alpha.5"
+          },
+          "camera_and_bounds": {
+            "camera": [
+              0,
+              0
+            ],
+            "map_size": [
+              241,
+              161
+            ]
+          },
+          "leader": {
+            "active_form": null,
+            "character_id": 10,
+            "index": 1,
+            "name": "Gohan",
+            "portrait_id": 39,
+            "sprite_profile": 97,
+            "transform_phase": "Idle"
+          },
+          "player_timers": {
+            "bonk_frames": 0,
+            "defeat_active": false,
+            "entry_fade": false,
+            "invuln_frames": 0,
+            "melee_frames": 0,
+            "supply_pickup_id": null
+          },
+          "visible_objects": []
+        }
+      },
+      "created_at": 1795892193,
+      "fixed_at": 1795892829,
+      "resolution": "Classified GBA A-button interact handler factories (0x0800770D/774F/7753/7759/775F/2266F) as TriggerHandlerMode::Interact so chests, chalkboards, exhibits, and shop counters never auto-open on walk-on collision, and wired accessor 113/117 saved_return warp-back so PKG 171 Sprint Records chalkboard returns cleanly to (3,11,1); verified with pkg_171_sprint_records_chalkboard_returns_to_origin_map"
     }
   ]
 }

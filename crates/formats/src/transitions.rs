@@ -35,6 +35,17 @@ pub const HANDLER_FACTORY_ONESHOT: u32 = 0x0800_77DF;
 /// on-enter handler (vtable `0x0804E0AC`, `vt[2]` = `0x08007774`) that fires only when the player
 /// enters the box (`frame_counter != last_frame + 1`).
 pub const HANDLER_FACTORY_ON_ENTER: u32 = 0x0800_7791;
+/// GBA A-button interact handler factories (`0x0800770D` save/chest/sign, `0x0800774F` facing-up
+/// chalkboard/exhibit/chest, `0x08007753`/`0x08007759`/`0x0800775F` directional shop/prop interact,
+/// `0x0802266F` special interact). These must NEVER auto-fire on walk-on collision (`BUG-0037`).
+pub const HANDLER_FACTORIES_INTERACT: [u32; 6] = [
+    0x0800_770D,
+    0x0800_774F,
+    0x0800_7753,
+    0x0800_7759,
+    0x0800_775F,
+    0x0802_266F,
+];
 /// IWRAM address of the deferred/invalidated area-refresh flag set to `1` by accessor 139
 /// (`0x08002702`) when `list[0x33]` (`+0xCC`, walk in progress) is nonzero.
 pub const AREA_REFRESH_FLAG_ADDRESS: u32 = 0x0300_2A58;
@@ -153,6 +164,8 @@ pub enum TriggerHandlerMode {
     /// `0x08007791` -> 8-byte object (vtable `0x0804E0AC`): fires only on box entry
     /// (`list[0x31] != last_frame + 1`).
     OnEnter,
+    /// GBA A-button interact zones (chests, chalkboards, exhibits, shop counters, signs).
+    Interact,
     /// Any other factory address stored at record `+0x04`.
     Unknown(u32),
 }
@@ -165,6 +178,12 @@ impl TriggerHandlerMode {
             HANDLER_FACTORY_REPEAT => Self::Repeat,
             HANDLER_FACTORY_ONESHOT => Self::OneShot,
             HANDLER_FACTORY_ON_ENTER => Self::OnEnter,
+            0x0800_770D
+            | 0x0800_774F
+            | 0x0800_7753
+            | 0x0800_7759
+            | 0x0800_775F
+            | 0x0802_266F => Self::Interact,
             other => Self::Unknown(other),
         }
     }

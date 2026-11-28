@@ -158,12 +158,16 @@ pub struct SaveSelectFlow {
     save_request: Option<SaveRequest>,
     /// The frame the screen drew last (the New Game press fades from it, `CutsceneFlow::start_opening`).
     last_frame: Option<Vec<u8>>,
+    /// Brief `"GAME SAVED TO SLOT N!"` confirmation banner countdown (`BUG-0036`) before returning
+    /// cleanly to the field with the A-press edge consumed.
+    saved_confirm: Option<(usize, u8)>,
 }
 
 impl SaveSelectFlow {
     /// Opens the save mode for a save circle (accessor 140).
     pub fn open_save_mode(&mut self, request: SaveRequest) {
         self.state = None;
+        self.saved_confirm = None;
         self.save_request = Some(request);
     }
 }
@@ -185,6 +189,20 @@ pub fn tick_save_select(
     mut opening: Opening,
     mut sfx: MessageWriter<PlaySfx>,
 ) {
+    if let Some((slot, frames_left)) = flow.saved_confirm {
+        let next = frames_left.saturating_sub(1);
+        if next == 0 || input.0.just_pressed(buus_formats::input::GameButton::B) {
+            flow.saved_confirm = None;
+            flow.state = None;
+            // Consume A/B edge so tick_field on the same frame never re-opens the Save Circle!
+            let held = input.0.gba_current_bits();
+            input.0.advance(held);
+            *screen = Screen::Field;
+        } else {
+            flow.saved_confirm = Some((slot, next));
+        }
+        return;
+    }
     if flow.state.is_none() {
         let opened = match flow.save_request {
             Some(request) => SaveSelect::new_save_mode(&store.image, flow.current_slot, request),
@@ -229,7 +247,6 @@ pub fn tick_save_select(
         }
         outcome @ SaveSelectOutcome::Save { slot } => {
             let request = flow.save_request.take();
-            flow.state = None;
             if let Some(request) = request {
                 let frames = opening.field.frame_count();
                 let state = &mut opening.field.state_for_save(request.position);
@@ -240,15 +257,29 @@ pub fn tick_save_select(
                         if let Err(error) = store.write() {
                             eprintln!("save: could not write the save file: {error}");
                         }
+                        // Refresh slot display and show emerald confirmation banner for 0.6s
+                        // before returning cleanly to Field with input edge consumed (BUG-0036).
+                        if let Ok(refreshed) = SaveSelect::new_save_mode(&store.image, slot, request)
+                        {
+                            flow.state = Some(refreshed);
+                        }
+                        flow.saved_confirm = Some((slot, 36));
+                        return;
                     }
                     Err(error) => eprintln!("save: {error}"),
                 }
             }
+            flow.state = None;
+            let held = input.0.gba_current_bits();
+            input.0.advance(held);
             *screen = Screen::Field;
         }
         SaveSelectOutcome::Cancel => {
             flow.save_request = None;
             flow.state = None;
+            // Consume B/Escape edge cleanly before returning to Field.
+            let held = input.0.gba_current_bits();
+            input.0.advance(held);
             *screen = Screen::Field;
         }
         outcome @ SaveSelectOutcome::NewGame { slot } => {
@@ -318,7 +349,36 @@ pub fn render_save_select(
     }
     let vw = usize::try_from(viewport.width).unwrap_or(426);
     let vh = usize::try_from(viewport.height).unwrap_or(240);
-    let frame = compose_widescreen_save(state, &text, vw, vh);
+    let mut frame = compose_widescreen_save(state, &text, vw, vh);
+    if let Some((slot, _)) = flow.saved_confirm {
+        let bw = 210i32;
+        let bh = 28i32;
+        let bx = (vw as i32 - bw) / 2;
+        let by = (vh as i32 - bh) / 2;
+        crate::ui_theme::blend_rect_in(&mut frame, vw, vh, bx, by, bw, bh, [10, 44, 28, 236]);
+        crate::game_text::fill_rect_in(&mut frame, vw, vh, bx, by, bw, 2, [52, 211, 153, 255]);
+        crate::game_text::fill_rect_in(
+            &mut frame,
+            vw,
+            vh,
+            bx,
+            by + bh - 2,
+            bw,
+            2,
+            [52, 211, 153, 255],
+        );
+        crate::game_text::draw_ascii_in(
+            &mut frame,
+            vw,
+            vh,
+            &text.small,
+            &format!("GAME SAVED TO SLOT {}!", slot + 1),
+            bx + bw / 2,
+            by - 5,
+            crate::game_text::ALIGN_CENTRE,
+            [167, 243, 208, 255],
+        );
+    }
     if let Some(mut target) = images.get_mut(&image.0) {
         crate::display::write_game_image(&mut target, viewport.width, viewport.height, frame);
     }

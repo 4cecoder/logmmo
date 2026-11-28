@@ -264,6 +264,10 @@ pub struct CutsceneFlow {
     /// True until the opening's first fade warp (package 4, entry 0). The lead-in already holds the
     /// black that warp shows (the first box is at frame 1159), so that warp does not hold again.
     opening_warp_pending: bool,
+    /// Saved return map & player position pushed by `accessor 113` (`SetAreaFlag`, e.g. PKG 171
+    /// Sprint Records Chalkboard) and restored by `accessor 117` (`RefreshArea` / `cmd_fade_unload`,
+    /// BUG-0037).
+    saved_return: Option<(buus_formats::field_view::MapKey, (i32, i32))>,
 }
 
 impl CutsceneFlow {
@@ -296,6 +300,7 @@ impl CutsceneFlow {
             diagnostics: Vec::new(),
             warp: None,
             opening_warp_pending: false,
+            saved_return: None,
             backdrop: None,
             host: None,
             portraits: load_portraits(&assets.join("portraits"))?,
@@ -593,6 +598,19 @@ pub(crate) fn advance(
                     && let Err(error) = field.script_warp(group, area, 0, (spawn.x, spawn.y))
                 {
                     eprintln!("cutscene: spawn on ({group}, {area}): {error}");
+                }
+            }
+            StoryEvent::SetAreaFlag => {
+                // Accessor 113 (`0x71`): push current map/position so temporary cutaway screens
+                // (e.g. Orange Star High Sprint Records Chalkboard PKG 171 -> `(3,24,1)`) return
+                // cleanly on accessor 117 (`BUG-0037`).
+                flow.saved_return = Some((field.map_key(), field.player_pixels()));
+            }
+            StoryEvent::RefreshArea => {
+                if let Some((key, pos)) = flow.saved_return.take()
+                    && let Err(error) = field.script_warp(key.group, key.area_id, key.selector, pos)
+                {
+                    eprintln!("cutscene: return warp to {key:?}: {error}");
                 }
             }
             StoryEvent::CameraPan { x, y, count } => field.start_camera_pan((x, y), count),
@@ -2457,6 +2475,52 @@ mod tests {
             field.transformation.active_form(),
             None,
             "Gohan must revert to base form during PKG 128"
+        );
+    }
+
+    /// BUG-0037: Viewing the Sprint Records chalkboard (PKG 171) pushes the classroom map via
+    /// accessor 113, warps to `(3, 24, 1)`, shows the records, and returns cleanly to `(3, 11, 1)`
+    /// via accessor 117 instead of stranding Gohan on the chalkboard.
+    #[test]
+    fn pkg_171_sprint_records_chalkboard_returns_to_origin_map() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets");
+        if !crate::launcher_byor::assets_are_ready(&assets) {
+            return;
+        }
+        let origin = buus_formats::field_view::MapKey {
+            group: 3,
+            area_id: 11,
+            selector: 1,
+        };
+        let mut flow = CutsceneFlow::load(&assets).expect("cutscene flow loads");
+        let mut field = FieldScene::load_map(&assets, origin).expect("map (3,11,1) loads");
+        let state = field.live_state().clone();
+        assert!(flow.start(171, state), "PKG 171 starts");
+        let mut input = GameInput::default();
+        let mut saw_chalkboard = false;
+        let mut ended = false;
+        for frame in 0..2000 {
+            let bits = if frame % 4 == 0 {
+                buus_formats::input::GameButton::A.mask()
+            } else {
+                0
+            };
+            input.advance(bits);
+            let (done, _) = advance(&mut flow, &mut field, &input);
+            if field.map_key().area_id == 24 {
+                saw_chalkboard = true;
+            }
+            if done {
+                ended = true;
+                break;
+            }
+        }
+        assert!(ended, "PKG 171 must finish cleanly");
+        assert!(saw_chalkboard, "PKG 171 must warp to chalkboard (3,24,1)");
+        assert_eq!(
+            field.map_key(),
+            origin,
+            "accessor 117 must return Gohan from (3,24,1) back to (3,11,1)"
         );
     }
 }
