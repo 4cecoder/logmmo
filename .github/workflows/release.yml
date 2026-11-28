@@ -190,3 +190,29 @@ jobs:
             release-artifacts/LogMMO-Android-arm64.apk
             release-artifacts/latest.json
             release-artifacts/SHA256SUMS.txt
+      - name: Announce release on Discord (#downloads)
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK_URL }}
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ -n "$DISCORD_WEBHOOK" ]; then
+            python3 - <<'PY'
+          import json, os, urllib.request
+          tag = os.environ["RELEASE_TAG"]
+          repo = os.environ["REPO"]
+          payload = {
+              "embeds": [{
+                  "title": f"LogMMO {tag} is LIVE!",
+                  "description": f"Cross-platform BYOR builds for **macOS arm64**, **Windows x86_64**, **Linux / Steam Deck**, and **Android arm64** are ready.\n\n[Download & Release Notes](https://github.com/{repo}/releases/tag/{tag}) | [Web Portal](https://4cecoder.github.io/logmmo/)",
+                  "color": 16096779
+              }]
+          }
+          req = urllib.request.Request(
+              os.environ["DISCORD_WEBHOOK"],
+              data=json.dumps(payload).encode("utf-8"),
+              headers={"Content-Type": "application/json", "User-Agent": "LogMMO-CI/1.0"},
+          )
+          urllib.request.urlopen(req, timeout=10)
+          PY
+          fi

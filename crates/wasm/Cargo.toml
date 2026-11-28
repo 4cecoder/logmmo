@@ -1,0 +1,11 @@
+[package]
+name = "logmmo-wasm"
+description = "Pure-Rust WebAssembly BYOR ROM validator, carver, and stored-ZIP OBB packer for LogMMO"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+buus-formats.workspace = true
