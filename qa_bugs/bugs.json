@@ -1,5 +1,5 @@
 {
-  "next_id": 30,
+  "next_id": 31,
   "bugs": [
     {
       "id": "BUG-0001",
@@ -1990,7 +1990,7 @@
     },
     {
       "id": "BUG-0029",
-      "status": "open",
+      "status": "fixed",
       "category": "BUG",
       "note": "the hurcule museum guy standing on desk ... ughhh",
       "screenshot": "shots/BUG-0029.png",
@@ -2179,7 +2179,91 @@
           ]
         }
       },
-      "created_at": 1795869929
+      "created_at": 1795869929,
+      "fixed_at": 1795870242,
+      "resolution": "Included GBA priority-2 foreground BG layers ((control & 3) < 3) in render_field_foreground_viewport_masked so reception desks (Hercule Museum 3,20,1 BG1), tree canopies, and archways properly occlude priority-3 field sprites; verified with hercule_museum_foreground_desk_occludes_curator_feet"
+    },
+    {
+      "id": "BUG-0030",
+      "status": "fixed",
+      "category": "BUG",
+      "note": "really stuck here as soon as i try to enter gohans school thing cant move up or down",
+      "screenshot": "shots/BUG-0030.png",
+      "save_snapshot": "saves/BUG-0030.eep",
+      "telemetry": {
+        "screen": "Field",
+        "map": [
+          3,
+          10,
+          1
+        ],
+        "player_pixels": [
+          194,
+          240
+        ],
+        "hp": [
+          44,
+          85
+        ],
+        "ki": [
+          52,
+          85
+        ],
+        "active_technique": 17,
+        "zenie": 500,
+        "player_pose": [
+          0,
+          0
+        ],
+        "object_count": 0,
+        "enemy_count": 0,
+        "duplicate_spawns": 0,
+        "map_layers": [],
+        "details": {
+          "active_cutscene": {
+            "opponent_bar": null,
+            "pending_talk": null,
+            "pending_zone": null,
+            "script_busy": false
+          },
+          "build": {
+            "arch": "aarch64",
+            "os": "macos",
+            "version": "0.1.0-alpha.5"
+          },
+          "camera_and_bounds": {
+            "camera": [
+              80,
+              80
+            ],
+            "map_size": [
+              321,
+              241
+            ]
+          },
+          "leader": {
+            "active_form": null,
+            "character_id": 10,
+            "index": 1,
+            "name": "Gohan",
+            "portrait_id": 39,
+            "sprite_profile": 97,
+            "transform_phase": "Idle"
+          },
+          "player_timers": {
+            "bonk_frames": 0,
+            "defeat_active": false,
+            "entry_fade": false,
+            "invuln_frames": 0,
+            "melee_frames": 0,
+            "supply_pickup_id": null
+          },
+          "visible_objects": []
+        }
+      },
+      "created_at": 1795870038,
+      "fixed_at": 1795870242,
+      "resolution": "Removed can_place wall clamp from GBA transition fade_walk_tick (keeping walk-cycle animation) so map-edge entry spawns like Orange Star High School (3,10,1) at (194,240) walk smoothly onto walkable floor instead of getting trapped on the edge; verified with an_exit_fades_at_half_a_pixel_a_tick_then_the_entry_waits_and_walks_the_same_way"
     }
   ]
 }

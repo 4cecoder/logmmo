@@ -2315,19 +2315,16 @@ impl FieldScene {
             LEFT => (-FADE_WALK_STEP, 0),
             _ => (FADE_WALK_STEP, 0),
         };
-        let next = PlayerPosition {
-            x: self.position.x + dx,
-            y: self.position.y + dy,
-            ..self.position
-        };
-        if buus_formats::field_movement::can_place(next, HITBOX, &self.collision) {
-            self.position = next;
-            self.walking = true;
-            self.walk_ticks += 1;
-            if self.walk_ticks >= WALK_CYCLE_TICKS {
-                self.walk_ticks = 0;
-                self.walk_index = (self.walk_index + 1) % WALK_CYCLE.len();
-            }
+        // GBA transition fade-walk advances unconditionally across map-edge thresholds (e.g.
+        // Orange Star High School `(3, 10, 1)` spawns at `(194, 240)` on the bottom edge and must
+        // walk up onto walkable tiles; BUG-0030) while animating the walk cycle (BUG-0019).
+        self.position.x += dx;
+        self.position.y += dy;
+        self.walking = true;
+        self.walk_ticks += 1;
+        if self.walk_ticks >= WALK_CYCLE_TICKS {
+            self.walk_ticks = 0;
+            self.walk_index = (self.walk_index + 1) % WALK_CYCLE.len();
         }
         self.camera.follow(self.position.x, self.position.y);
     }

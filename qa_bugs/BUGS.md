@@ -3,13 +3,11 @@
 Generated automatically by the in-game `F2` Bug Reporter and `scripts/bugs.py`.
 Agents: run `uv run python scripts/bugs.py fix <BUG-ID> "<resolution>"` to clear an item live in-game.
 
-## Open Bugs (1)
+## Open Bugs (0)
 
-- [ ] **BUG-0029** `[BUG]` Map `(3,20,1)` @ `(122,209)` Tech `6` HP `44/85`
-  - Note: the hurcule museum guy standing on desk ... ughhh
-  - Screenshot: [shots/BUG-0029.png](file:///Users/fource/Games/logmmo/qa_bugs/shots/BUG-0029.png)
+_No open bugs._
 
-## Fixed / Cleared (28)
+## Fixed / Cleared (30)
 
 - [x] **BUG-0001** `[BUG]` can't get to the inventory menu on pc -> _Extracted header+0x04 256-byte palette_remap tables across all 65 palette-shifted profiles in sprite_extract.rs and extract-sprites.rs (a43112c), preserving King Yemma 96x64 multi-OAM sprites_
 - [x] **BUG-0002** `[BUG]` when i open a chest character doesn't raise the item above head like it does in rom -> _Triggered SupplyPickupEffect overhead item-raise celebration (slot 12 + floating glowing item + sparkles) on chest pickups_
@@ -39,3 +37,5 @@ Agents: run `uv run python scripts/bugs.py fix <BUG-ID> "<resolution>"` to clear
 - [x] **BUG-0026** `[BUG]` in cut he supposed to turn supersayain but it freezes and he doesnt -> _Wired accessor 60 scripted form transitions (23=Super Saiyan, 18=Great Saiyaman, 24=Revert to Base) in script_actors.rs + begin_scripted_transform/revert in techniques.rs + cutscene transformation animation stepping & accessor 155 live transform sync; verified with pkg_125_bank_robbery_intro_transforms_gohan_ssj_and_pkg_128_reverts_
 - [x] **BUG-0027** `[BUG]` when defeating the bank robbers no one is there for the next who is that young mannn wowww -> _Implemented GBA FUN_08011C70 reverse-order profile-to-slot binding in FieldScene::command_list(slot) and cleared map-load spawn gate once bound into a cutscene so Satan City bank civilians (204/180/294) walk to y=232 in PKG 125, survive clear_duplicate_cutscene_actors, stay visible after flag 18 in PKG 128, and walk back up to meet Videl (slot 286); verified with pkg_125_bank_robbery_intro_transforms_gohan_ssj_and_pkg_128_reverts_
 - [x] **BUG-0028** `[BUG]` i have one that i found but he wont take it when i say yes i have one for the hurcule museam -> _Dismissed per user request (Hercule Museum exhibits)_
+- [x] **BUG-0029** `[BUG]` the hurcule museum guy standing on desk ... ughhh -> _Included GBA priority-2 foreground BG layers ((control & 3) < 3) in render_field_foreground_viewport_masked so reception desks (Hercule Museum 3,20,1 BG1), tree canopies, and archways properly occlude priority-3 field sprites; verified with hercule_museum_foreground_desk_occludes_curator_feet_
+- [x] **BUG-0030** `[BUG]` really stuck here as soon as i try to enter gohans school thing cant move up or down -> _Removed can_place wall clamp from GBA transition fade_walk_tick (keeping walk-cycle animation) so map-edge entry spawns like Orange Star High School (3,10,1) at (194,240) walk smoothly onto walkable floor instead of getting trapped on the edge; verified with an_exit_fades_at_half_a_pixel_a_tick_then_the_entry_waits_and_walks_the_same_way_

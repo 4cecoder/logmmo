@@ -849,8 +849,9 @@ pub fn render_field_frame_viewport_masked(
     Ok(rgba)
 }
 
-/// Overlays GBA foreground BG layers (`priority < 2`, i.e. above OBJ priority 2 such as tree
-/// canopies, doorways, and archways) onto an existing `viewport` RGBA buffer after sprites are drawn.
+/// Overlays GBA foreground BG layers (`priority < 3`, i.e. priority 1-2 above field OBJ priority 3
+/// such as reception desks, tree canopies, doorways, and archways) onto an existing `viewport`
+/// RGBA buffer after sprites are drawn.
 ///
 /// # Errors
 /// Fails when the map, palettes, tile atlas, or layer grids cannot be loaded.
@@ -867,7 +868,7 @@ pub fn render_field_foreground_viewport_masked(
         .layers
         .iter()
         .enumerate()
-        .filter(|(layer, s)| (s.control & 3) < 2 && (visible_mask & (1u8 << layer)) != 0)
+        .filter(|(layer, s)| (s.control & 3) < 3 && (visible_mask & (1u8 << layer)) != 0)
         .map(|(layer, s)| (s.control & 3, layer))
         .collect();
     if fg_layers.is_empty() {
@@ -1994,6 +1995,51 @@ mod tests {
         assert!(
             right_half_non_black > 500,
             "widescreen right half has real map pixels"
+        );
+    }
+
+    /// BUG-0029: Hercule Museum `(3, 20, 1)` places its reception desk on `BG1` with priority `2`
+    /// (`bg_control_offsets = [3, 2, 3, 3]`), which must composite over priority-3 field sprites
+    /// so the museum curator at `(152, 208)` stands behind the desk instead of on top of it.
+    #[test]
+    fn hercule_museum_foreground_desk_occludes_curator_feet() {
+        let bundle = ContentBundle::load(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/content"),
+        )
+        .expect("content bundle loads");
+        let key = MapKey {
+            group: 3,
+            area_id: 20,
+            selector: 1,
+        };
+        let setup = FieldSetup::from_bundle(&bundle, key).expect("hercule museum setup");
+        assert_eq!(setup.layers[1].control & 3, 2, "BG1 is priority 2 foreground");
+        let vp = crate::field_camera::WIDESCREEN_16_9_VIEWPORT;
+        let camera = (9, 128);
+        let mut rgba = vec![0u8; vp.width as usize * vp.height as usize * 4];
+        super::render_field_foreground_viewport_masked(
+            &mut rgba,
+            &bundle,
+            key,
+            &setup,
+            camera,
+            vp,
+            0b1111,
+        )
+        .expect("foreground overlay renders");
+        // Curator stands at world (152, 208) -> screen (143, 80); desk spans around screen (130..158, 74..102).
+        let mut desk_pixels = 0usize;
+        for sy in 76usize..96 {
+            for sx in 135usize..155 {
+                let off = (sy * vp.width as usize + sx) * 4;
+                if rgba[off + 3] > 0 {
+                    desk_pixels += 1;
+                }
+            }
+        }
+        assert!(
+            desk_pixels > 50,
+            "BG1 foreground desk must draw opaque pixels over the curator's lower body (got {desk_pixels})"
         );
     }
 }
