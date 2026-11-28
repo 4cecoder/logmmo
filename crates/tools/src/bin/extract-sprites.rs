@@ -1,6 +1,6 @@
 use buus_formats::png::{bgr555_palette, indexed_png};
 use buus_formats::rom::Rom;
-use buus_formats::sprite_extract::{OBJ_PALETTE, read_frame, read_profiles, tiles_to_linear};
+use buus_formats::sprite_extract::{OBJ_PALETTE, read_frame, read_profiles};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::error::Error;
@@ -36,13 +36,20 @@ fn main() -> Result<(), Box<dyn Error>> {
                         frames.push(Value::Null);
                         continue;
                     };
-                    let file = format!("frames/{:08x}.png", frame.resource);
-                    if written.insert(frame.resource) {
-                        let (_, tiles) = read_frame(&rom.bytes, frame.descriptor)
+                    let (cache_key, file) = if frame.piece_count > 1 {
+                        (
+                            (true, frame.descriptor),
+                            format!("frames/{:08x}.png", frame.descriptor),
+                        )
+                    } else {
+                        (
+                            (false, frame.resource),
+                            format!("frames/{:08x}.png", frame.resource),
+                        )
+                    };
+                    if written.insert(cache_key) {
+                        let (_, pixels) = read_frame(&rom.bytes, frame.descriptor)
                             .ok_or("frame stopped decoding between passes")?;
-                        let (width, height) = (usize::from(frame.width), usize::from(frame.height));
-                        let pixels = tiles_to_linear(&tiles, width, height)
-                            .ok_or("frame is not whole 8x8 tiles")?;
                         let png = indexed_png(
                             u32::from(frame.width),
                             u32::from(frame.height),
