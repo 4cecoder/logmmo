@@ -848,7 +848,7 @@
     },
     {
       "id": "BUG-0021",
-      "status": "open",
+      "status": "fixed",
       "category": "BUG",
       "note": "nimbus just appears and when i get on it doesn't animate with me",
       "screenshot": "shots/BUG-0021.png",
@@ -888,7 +888,9 @@
           false
         ]
       },
-      "created_at": 1795839558
+      "created_at": 1795839558,
+      "fixed_at": 1795840841,
+      "resolution": "Wired live FieldObject map_layer positions into draw_map_layer_overlays_in_viewport_positioned so Flying Nimbus in (2,8,1) and all ObjectCommand-driven map-layer props animate in lockstep"
     },
     {
       "id": "BUG-0022",

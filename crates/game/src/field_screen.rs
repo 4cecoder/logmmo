@@ -209,7 +209,6 @@ struct DefeatBurst {
 }
 
 const DEFEAT_BURST_FRAMES: u8 = 28;
-const FAINT_SLOT: usize = 8;
 const KO_FALLBACK_SLOT: usize = 7;
 /// Exact GBA Ki blast cast animation slot (`sub_8019F72`: `sub_800ECDA(a2, 3)`).
 const KI_CAST_SLOT: usize = 3;
@@ -2055,6 +2054,21 @@ impl FieldScene {
         &self.map_layer_visible
     }
 
+    /// Returns live pixel positions of dynamic map-layer objects (`object_id = 0..N`) so moving
+    /// map layers like Flying Nimbus in `(2, 8, 1)` animate in lockstep with `ObjectCommand`.
+    fn map_layer_positions(&self) -> Vec<Option<(i32, i32)>> {
+        let mut positions = vec![None; self.map_layer_visible.len()];
+        for object in &self.objects {
+            if let Some(id) = object.object_id
+                && let Ok(idx) = usize::try_from(id)
+                && let Some(slot) = positions.get_mut(idx)
+            {
+                *slot = Some(object.pixels());
+            }
+        }
+        positions
+    }
+
     /// Returns the active player animation `(slot, frame_index)` that `compose_viewport` renders.
     pub fn debug_player_pose(&self) -> (usize, usize) {
         self.current_player_pose()
@@ -3088,7 +3102,8 @@ impl FieldScene {
         {
             sprites.push((player_x, player_y, player));
         }
-        buus_formats::field_view::draw_map_layer_overlays_in_viewport(
+        let layer_positions = self.map_layer_positions();
+        buus_formats::field_view::draw_map_layer_overlays_in_viewport_positioned(
             &mut frame,
             vw,
             vh,
@@ -3097,6 +3112,7 @@ impl FieldScene {
             camera,
             obj_palette,
             &self.map_layer_visible,
+            &layer_positions,
         );
         // Draw the authentic GBA golden Super Saiyan Ki aura behind the player sprite.
         if (player_x != 0 || player_y != 0)
@@ -4261,7 +4277,8 @@ impl FieldScene {
             sprites.push((player_x, player_y, player));
         }
         // Farther (higher on screen) first, so nearer sprites overlap them.
-        buus_formats::field_view::draw_map_layer_overlays_in_viewport(
+        let layer_positions = self.map_layer_positions();
+        buus_formats::field_view::draw_map_layer_overlays_in_viewport_positioned(
             &mut frame,
             buus_formats::gba::FRAME_WIDTH,
             buus_formats::gba::FRAME_HEIGHT,
@@ -4270,6 +4287,7 @@ impl FieldScene {
             camera,
             obj_palette,
             &self.map_layer_visible,
+            &layer_positions,
         );
         // Draw the authentic GBA golden Super Saiyan Ki aura behind the player sprite.
         if (player_x != 0 || player_y != 0)

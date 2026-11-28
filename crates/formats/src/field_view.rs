@@ -555,6 +555,34 @@ pub fn draw_map_layer_overlays_in_viewport(
     obj_palette: &[u8],
     visible_layers: &[bool],
 ) {
+    draw_map_layer_overlays_in_viewport_positioned(
+        rgba,
+        width,
+        height,
+        bundle,
+        key,
+        camera,
+        obj_palette,
+        visible_layers,
+        &[],
+    );
+}
+
+/// Draws active dynamic map-layer overlays using live `layer_positions` (for moving props such as
+/// Flying Nimbus in `(2, 8, 1)` driven by `ObjectCommand` accessor 102), falling back to static
+/// `layer.rect_words[0..2]`.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_map_layer_overlays_in_viewport_positioned(
+    rgba: &mut [u8],
+    width: usize,
+    height: usize,
+    bundle: &ContentBundle,
+    key: MapKey,
+    camera: (i32, i32),
+    obj_palette: &[u8],
+    visible_layers: &[bool],
+    layer_positions: &[Option<(i32, i32)>],
+) {
     if rgba.len() != width * height * 4 || obj_palette.len() < PALETTE_BYTES {
         return;
     }
@@ -585,8 +613,13 @@ pub fn draw_map_layer_overlays_in_viewport(
         if lw < 8 || lh < 8 || !lw.is_multiple_of(8) || !lh.is_multiple_of(8) {
             continue;
         }
-        let sx0 = x0 - camera.0;
-        let sy0 = y0 - camera.1;
+        let (draw_x, draw_y) = layer_positions
+            .get(idx)
+            .copied()
+            .flatten()
+            .unwrap_or((x0, y0));
+        let sx0 = draw_x - camera.0;
+        let sy0 = draw_y - camera.1;
         if sx0 + lw as i32 <= 0 || sy0 + lh as i32 <= 0 || sx0 >= vw || sy0 >= vh {
             continue;
         }

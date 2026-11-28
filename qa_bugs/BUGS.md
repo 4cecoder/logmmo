@@ -3,13 +3,11 @@
 Generated automatically by the in-game `F2` Bug Reporter and `scripts/bugs.py`.
 Agents: run `uv run python scripts/bugs.py fix <BUG-ID> "<resolution>"` to clear an item live in-game.
 
-## Open Bugs (1)
+## Open Bugs (0)
 
-- [ ] **BUG-0021** `[BUG]` Map `(2,8,1)` @ `(265,415)` Tech `7` HP `85/85`
-  - Note: nimbus just appears and when i get on it doesn't animate with me
-  - Screenshot: [shots/BUG-0021.png](file:///Users/fource/Games/logmmo/qa_bugs/shots/BUG-0021.png)
+_No open bugs._
 
-## Fixed / Cleared (22)
+## Fixed / Cleared (23)
 
 - [x] **BUG-0001** `[BUG]` can't get to the inventory menu on pc -> _Extracted header+0x04 256-byte palette_remap tables across all 65 palette-shifted profiles in sprite_extract.rs and extract-sprites.rs (a43112c), preserving King Yemma 96x64 multi-OAM sprites_
 - [x] **BUG-0002** `[BUG]` when i open a chest character doesn't raise the item above head like it does in rom -> _Triggered SupplyPickupEffect overhead item-raise celebration (slot 12 + floating glowing item + sparkles) on chest pickups_
@@ -31,5 +29,6 @@ Agents: run `uv run python scripts/bugs.py fix <BUG-ID> "<resolution>"` to clear
 - [x] **BUG-0018** `[BUG]` goku is shown although now it switched to gohon straight after the picon fight -> _Wired Pause Status tab portrait and fighter name dynamically from active leader (leader_portrait_id + leader_character_name) and cleared active transformation on leader switch (Goku -> Gohan)_
 - [x] **BUG-0019** `[BUG]` when i walk through any entry transition from one place to another character gets nudged and slid into the next portion of the map relative to where hes going -> _Added collision-safe can_place check and walk-cycle animation to fade_walk_tick on entry transitions_
 - [x] **BUG-0020** `[BUG]` mo, -> _Duplicate report of BUG-0021 (Nimbus animation tracked in BUG-0021)_
+- [x] **BUG-0021** `[BUG]` nimbus just appears and when i get on it doesn't animate with me -> _Wired live FieldObject map_layer positions into draw_map_layer_overlays_in_viewport_positioned so Flying Nimbus in (2,8,1) and all ObjectCommand-driven map-layer props animate in lockstep_
 - [x] **BUG-0022** `[BUG]` somehow instantly gets most of my health taken without seeing a proper hit animation on player and player reads instead of death animation -> _Switched defeat knockdown and player damage flinch to BONK_SLOT=9 (instead of Gohan's reading-book slot 8) and added GBA invulnerability blink during invuln_frames_
 - [x] **BUG-0023** `[BUG]` i cant hit the bazooka guy -> _Allowed ObjectRole::Unknown FieldObjects with HP counters (e.g. Bazooka enemy type 75 in 2,14,1) to spawn as hittable enemies_
