@@ -158,18 +158,32 @@ export default function DiscordAuthCallbackPage() {
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Link
-                href="/play/"
+                href="/coop/"
                 className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 py-2.5 text-sm font-black text-slate-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-300"
+              >
+                <Gamepad2 className="h-4 w-4" />
+                Browse Co-Op Servers
+              </Link>
+              <a
+                href={`logmmo://auth/callback?code=${encodeURIComponent(view.auth.code)}&state=${encodeURIComponent(view.auth.state)}`}
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-emerald-400/50 bg-emerald-400/10 px-5 py-2.5 text-sm font-bold text-emerald-200 transition hover:bg-emerald-400/20"
+              >
+                <Cloud className="h-4 w-4" />
+                Pass Login to App
+              </a>
+              <Link
+                href="/play/"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-cyan-400/50 bg-cyan-400/10 px-5 py-2.5 text-sm font-bold text-cyan-200 transition hover:bg-cyan-400/20"
               >
                 <Gamepad2 className="h-4 w-4" />
                 Play in Browser (WASM)
               </Link>
               <Link
                 href="/download/"
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-cyan-400/50 bg-cyan-400/10 px-5 py-2.5 text-sm font-bold text-cyan-200 transition hover:bg-cyan-400/20"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900/90 px-4 py-2.5 text-sm font-bold text-slate-200 transition hover:border-cyan-400/50"
               >
                 <Download className="h-4 w-4" />
-                Download Native Client
+                Download
               </Link>
               <button
                 type="button"
