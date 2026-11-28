@@ -1278,16 +1278,21 @@ impl FieldScene {
         let x = pixels.0 << POSITION_SHIFT;
         let y = pixels.1 << POSITION_SHIFT;
         camera.follow(x, y);
+        let same_area = key.group == self.key.group && key.area_id == self.key.area_id;
         self.key = key;
         self.setup = setup;
         self.collision = collision;
         self.solidify_technique_doors();
-        // Carry transient cutscene actors across warps, but never carry script-spawned enemies
-        // across area transitions (prevents duplicate boss stacking on zone re-entry).
-        let carried: Vec<FieldObject> = std::mem::take(&mut self.objects)
-            .into_iter()
-            .filter(|object| object.script_spawned && object.enemy.is_none())
-            .collect();
+        // Carry transient cutscene actors only within the same area; never bleed script-spawned
+        // NPCs/props from another area (e.g. Other World Tournament into Gohan's House).
+        let carried: Vec<FieldObject> = if same_area {
+            std::mem::take(&mut self.objects)
+                .into_iter()
+                .filter(|object| object.script_spawned && object.enemy.is_none())
+                .collect()
+        } else {
+            Vec::new()
+        };
         self.objects = objects;
         self.objects.extend(carried);
         self.projectiles.clear();
@@ -1577,21 +1582,28 @@ impl FieldScene {
     /// (`docs/re/lockstep.md`, "Route lockstep, the stall", full-route table, map row at 23454). The A press
     /// rule is **inferred** from that and from the King Kai text ("Stand on it and press the A Button");
     /// it follows the A-press zones (`check_zones`).
+    fn is_inside_save_circle(&self) -> bool {
+        let x = self.position.x >> POSITION_SHIFT;
+        let y = self.position.y >> POSITION_SHIFT;
+        let cx = x + i32::from(HITBOX[0]) / 2;
+        let cy = y + i32::from(HITBOX[1]) / 2;
+        self.save_circles.iter().any(|circle| {
+            (circle.group, circle.area_id) == (self.key.group, self.key.area_id)
+                && (circle.contains(x, y) || circle.contains(cx, cy))
+                && self.gates.passes(
+                    transitions::Activation::from_word(circle.activation),
+                    &self.state,
+                )
+        })
+    }
+
     fn check_save_circle(&mut self, a_pressed: bool) {
         if !a_pressed || self.talk_target().is_some() {
             return;
         }
         let x = self.position.x >> POSITION_SHIFT;
         let y = self.position.y >> POSITION_SHIFT;
-        let inside = self.save_circles.iter().any(|circle| {
-            (circle.group, circle.area_id) == (self.key.group, self.key.area_id)
-                && circle.contains(x, y)
-                && self.gates.passes(
-                    transitions::Activation::from_word(circle.activation),
-                    &self.state,
-                )
-        });
-        if inside {
+        if self.is_inside_save_circle() {
             self.pending_save = Some(SaveRequest {
                 position: Position {
                     x: i16::try_from(x).unwrap_or(0),
@@ -2303,7 +2315,7 @@ impl FieldScene {
                 self.pending_talk = self.talk_target();
                 if self.pending_talk.is_some() {
                     self.player_state.begin_talk();
-                } else if self.stats.hp != 0 {
+                } else if self.stats.hp != 0 && !self.is_inside_save_circle() {
                     // The original draws the pose's sound variant here (`FUN_0803FACC(2)`), so the draw is
                     // taken to keep the random sequence in step.
                     self.rng.next_range(2);

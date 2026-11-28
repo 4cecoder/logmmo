@@ -208,6 +208,8 @@ pub struct FieldObject {
     pub experience: u32,
     /// Remaining frames of hit-flinch stun after taking damage (`0` when free to act).
     pub hurt_frames: u8,
+    /// Post-flinch poise window preventing infinite melee stunlocks so bosses (e.g. Pikkon) fight back.
+    pub poise_frames: u8,
     /// Knockback velocity in 24.8 fixed-point units applied during hit-flinch.
     pub knockback_vel: (i32, i32),
     /// Minimum frames to hold current facing before switching axes on diagonal movement.
@@ -259,15 +261,21 @@ impl FieldObject {
             grab_rush: None,
             experience: 0,
             hurt_frames: 0,
+            poise_frames: 0,
             knockback_vel: (0, 0),
             facing_hold: 0,
             move_hold: 0,
         }
     }
 
-    /// Triggers a universal 12-frame hit-flinch stun and directional knockback velocity (24.8 fixed point).
+    /// Triggers a hit-flinch stun and directional knockback velocity (24.8 fixed point),
+    /// respecting post-flinch poise so bosses like Pikkon cannot be infinitely stunlocked.
     pub fn apply_hit_flinch(&mut self, knockback_dx: i32, knockback_dy: i32) {
-        self.hurt_frames = 12;
+        if self.poise_frames > 0 {
+            return;
+        }
+        self.hurt_frames = 10;
+        self.poise_frames = 36;
         self.knockback_vel = (knockback_dx, knockback_dy);
         self.anim_clock = None;
         self.moving = false;
@@ -354,6 +362,9 @@ impl FieldObject {
     pub fn step(&mut self, library: &BehaviourLibrary, world: &mut ObjectWorld<'_>) {
         if self.facing_hold > 0 {
             self.facing_hold -= 1;
+        }
+        if self.poise_frames > 0 {
+            self.poise_frames -= 1;
         }
         // Universal enemy hit-flinch stun + collision-safe knockback recoil.
         if self.hurt_frames > 0 {
