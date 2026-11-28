@@ -1,5 +1,5 @@
 {
-  "next_id": 26,
+  "next_id": 27,
   "bugs": [
     {
       "id": "BUG-0001",
@@ -1384,6 +1384,223 @@
       "created_at": 1795842058,
       "fixed_at": 1795868547,
       "resolution": "Added tick_cutscene_transient_fx() inside step_script_lists() so melee punch frames, screen shake, and defeat burst crosshairs finish cleanly during boss-defeat cutscenes like PKG 128, and added pkg_128_bank_robbers regression test"
+    },
+    {
+      "id": "BUG-0026",
+      "status": "fixed",
+      "category": "BUG",
+      "note": "in cut he supposed to turn supersayain but it freezes and he doesnt",
+      "screenshot": "shots/BUG-0026.png",
+      "save_snapshot": "saves/BUG-0026.eep",
+      "telemetry": {
+        "screen": "Field",
+        "map": [
+          3,
+          1,
+          1
+        ],
+        "player_pixels": [
+          257,
+          125
+        ],
+        "hp": [
+          85,
+          85
+        ],
+        "ki": [
+          60,
+          85
+        ],
+        "active_technique": 6,
+        "zenie": 500,
+        "player_pose": [
+          0,
+          0
+        ],
+        "object_count": 7,
+        "enemy_count": 2,
+        "duplicate_spawns": 0,
+        "map_layers": [
+          false,
+          false,
+          false
+        ],
+        "details": {
+          "active_cutscene": {
+            "opponent_bar": null,
+            "pending_talk": null,
+            "pending_zone": null,
+            "script_busy": false
+          },
+          "build": {
+            "arch": "aarch64",
+            "os": "macos",
+            "version": "0.1.0-alpha.5"
+          },
+          "camera_and_bounds": {
+            "camera": [
+              145,
+              45
+            ],
+            "map_size": [
+              641,
+              241
+            ]
+          },
+          "leader": {
+            "active_form": null,
+            "character_id": 10,
+            "index": 1,
+            "name": "Gohan",
+            "portrait_id": 39,
+            "sprite_profile": 97,
+            "transform_phase": "Idle"
+          },
+          "player_timers": {
+            "bonk_frames": 0,
+            "defeat_active": false,
+            "entry_fade": false,
+            "invuln_frames": 0,
+            "melee_frames": 0,
+            "supply_pickup_id": null
+          },
+          "visible_objects": [
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                392,
+                144
+              ],
+              "profile": 194,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                352,
+                160
+              ],
+              "profile": 170,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                424,
+                152
+              ],
+              "profile": 284,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                208,
+                112
+              ],
+              "profile": 195,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": null,
+              "placement": -1,
+              "pos": [
+                112,
+                208
+              ],
+              "profile": 171,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 0,
+              "placement": -1,
+              "pos": [
+                0,
+                0
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 1,
+              "placement": -1,
+              "pos": [
+                24,
+                144
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": null,
+              "hurt_frames": 0,
+              "is_enemy": false,
+              "object_id": 2,
+              "placement": -1,
+              "pos": [
+                152,
+                128
+              ],
+              "profile": 0,
+              "slot": null
+            },
+            {
+              "hp": 117760,
+              "hurt_frames": 0,
+              "is_enemy": true,
+              "object_id": null,
+              "placement": 6,
+              "pos": [
+                376,
+                88
+              ],
+              "profile": 60,
+              "slot": 70
+            },
+            {
+              "hp": 117760,
+              "hurt_frames": 0,
+              "is_enemy": true,
+              "object_id": null,
+              "placement": 7,
+              "pos": [
+                400,
+                96
+              ],
+              "profile": 225,
+              "slot": 235
+            }
+          ]
+        }
+      },
+      "created_at": 1795868684,
+      "fixed_at": 1795869406,
+      "resolution": "Wired accessor 60 scripted form transitions (23=Super Saiyan, 18=Great Saiyaman, 24=Revert to Base) in script_actors.rs + begin_scripted_transform/revert in techniques.rs + cutscene transformation animation stepping & accessor 155 live transform sync; verified with pkg_125_bank_robbery_intro_transforms_gohan_ssj_and_pkg_128_reverts"
     }
   ]
 }

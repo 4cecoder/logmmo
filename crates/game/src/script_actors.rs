@@ -199,6 +199,33 @@ impl FieldScene {
                 },
                 Err(_) => ApplyOutcome::Ignored,
             },
+            // Accessor 60 (`0x3c`) on player slot 0 drives scripted form transitions across the
+            // ROM (after `0x1d` signed-varint decode `byte >> 1`): `23` (`0x2e`) = Super Saiyan
+            // (PKG 125 Satan City Bank Robbery), `18` (`0x24`) = Great Saiyaman (PKG 131),
+            // `24` (`0x30`) = Revert to Base (PKG 128).
+            StoryEvent::ActorCommand {
+                accessor: 60,
+                slot,
+                values,
+            } if player_of_slot(*slot) == Some(0) => {
+                match values.as_slice() {
+                    [23] => {
+                        self.trigger_scripted_transform(Some(
+                            buus_formats::techniques::TransformKind::SuperSaiyan,
+                        ));
+                    }
+                    [18] => {
+                        self.trigger_scripted_transform(Some(
+                            buus_formats::techniques::TransformKind::GreatSaiyaman,
+                        ));
+                    }
+                    [24] => {
+                        self.trigger_scripted_transform(None);
+                    }
+                    _ => {}
+                }
+                self.command_list(*slot).append(60, values)
+            }
             StoryEvent::ActorCommand {
                 accessor,
                 slot,

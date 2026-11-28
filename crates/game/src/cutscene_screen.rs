@@ -549,6 +549,7 @@ pub(crate) fn advance(
         // The positions and the collision are the field's as this step begins: a read in this step sees them.
         host.set_collision(field.collision_bitmap().to_vec());
         host.set_actor_positions(field.script_positions());
+        host.set_transformed(field.transformation.is_transformed());
         match runner.step(input, host) {
             Ok(SequenceStatus::Running) => false,
             Ok(SequenceStatus::Finished) => true,
@@ -629,8 +630,14 @@ pub(crate) fn advance(
         }
     }
     field.step_script_lists();
+    field.step_transformation_animation();
     field.step_camera();
-    host.set_busy(field.script_busy() || field.camera_pan_busy() || flow.warp.is_some());
+    host.set_busy(
+        field.script_busy()
+            || field.camera_pan_busy()
+            || field.transformation_busy()
+            || flow.warp.is_some(),
+    );
     // The field's copy of the state follows the script as it runs, so a flag the script sets is
     // visible in the field's state at once (the lockstep reads it), not only when the sequence ends.
     field.adopt_sequence_state(host.state().clone());
@@ -2200,6 +2207,96 @@ mod tests {
             field.script_busy(),
             field.camera_pan_busy(),
             flow.warp,
+        );
+    }
+
+    /// BUG-0026: Satan City Bank Robbery intro (PKG 125) must transform Gohan into Super Saiyan
+    /// via `accessor 60 (slot=0, 0x2e)` without freezing, and PKG 128 must revert him back to base
+    /// Gohan via `accessor 60 (slot=0, 0x30)`.
+    #[test]
+    fn pkg_125_bank_robbery_intro_transforms_gohan_ssj_and_pkg_128_reverts() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets");
+        if !crate::launcher_byor::assets_are_ready(&assets) {
+            return;
+        }
+        let mut flow = CutsceneFlow::load(&assets).expect("cutscene flow loads");
+        let mut field = FieldScene::load_map(
+            &assets,
+            buus_formats::field_view::MapKey {
+                group: 3,
+                area_id: 1,
+                selector: 1,
+            },
+        )
+        .expect("map (3,1,1) loads");
+        // Set Gohan (leader record 1, character_id 10, base profile 97) as active leader.
+        let mut state = field.live_state().clone();
+        let _ = state.set_leader(1);
+        field.adopt_sequence_state(state.clone());
+        assert_eq!(field.transformation.active_form(), None);
+
+        assert!(flow.start(125, state), "PKG 125 starts");
+        let mut input = GameInput::default();
+        let mut ended = false;
+        let mut saw_animating = false;
+        for frame in 0..4000 {
+            let bits = if frame % 4 == 0 {
+                buus_formats::input::GameButton::A.mask()
+            } else {
+                0
+            };
+            input.advance(bits);
+            let (done, _) = advance(&mut flow, &mut field, &input);
+            if field.transformation_busy() {
+                saw_animating = true;
+            }
+            if done {
+                ended = true;
+                break;
+            }
+        }
+        assert!(ended, "PKG 125 must complete without freezing; diag={:?}", flow.diagnostics);
+        assert!(
+            saw_animating,
+            "PKG 125 must play the Super Saiyan transformation animation; diag={:?} active={:?} phase={:?}",
+            flow.diagnostics,
+            field.transformation.active_form(),
+            field.transformation.phase(),
+        );
+        assert_eq!(
+            field.transformation.active_form(),
+            Some(buus_formats::techniques::TransformKind::SuperSaiyan),
+            "Gohan must remain Super Saiyan after PKG 125"
+        );
+        assert!(
+            !field.transformation_busy(),
+            "transformation animation must finish before combat starts"
+        );
+
+        // Now run PKG 128 (after defeating both robbers) and verify Gohan reverts to base form.
+        let mut state_after = field.live_state().clone();
+        let _ = state_after.flags.set(16);
+        let _ = state_after.flags.set(17);
+        assert!(flow.start(128, state_after), "PKG 128 starts");
+        let mut reverted_ended = false;
+        for frame in 0..4000 {
+            let bits = if frame % 4 == 0 {
+                buus_formats::input::GameButton::A.mask()
+            } else {
+                0
+            };
+            input.advance(bits);
+            let (done, _) = advance(&mut flow, &mut field, &input);
+            if done {
+                reverted_ended = true;
+                break;
+            }
+        }
+        assert!(reverted_ended, "PKG 128 must complete without freezing");
+        assert_eq!(
+            field.transformation.active_form(),
+            None,
+            "Gohan must revert to base form during PKG 128"
         );
     }
 }

@@ -469,6 +469,9 @@ pub struct SequenceScripts<'a> {
     menu_open: bool,
     /// The selection the player gave the open menu, taken by the script's wait.
     menu_answer: Option<i32>,
+    /// Whether the active leader is currently visually transformed (e.g. Super Saiyan / Great
+    /// Saiyaman) in the live field scene, synced before each step so accessor 155 matches GBA.
+    transformed: bool,
 }
 
 /// The word accessor 246 reads at IWRAM `0x03001004` (`script_runner::IWRAM_WORD_246`).
@@ -527,7 +530,14 @@ impl<'a> SequenceScripts<'a> {
             strings: Vec::new(),
             menu_open: false,
             menu_answer: None,
+            transformed: false,
         }
+    }
+
+    /// Syncs the field leader's live transformation state so accessor 155 (`active_character_flags`)
+    /// reports `true` while transformed (Super Saiyan, SSJ3, Great Saiyaman, Fusion).
+    pub fn set_transformed(&mut self, transformed: bool) {
+        self.transformed = transformed;
     }
 
     /// Gives the host the character table, which accessors 155 and 156 read.
@@ -1117,7 +1127,7 @@ impl ScriptHost for SequenceScripts<'_> {
     fn active_character_flags(&mut self) -> Option<bool> {
         let cid = self.state.leader_character()?;
         let entry = self.combat.as_ref()?.character(cid)?;
-        Some(entry.flags & CHARACTER_FLAG_BITS != 0)
+        Some(self.transformed || (entry.flags & CHARACTER_FLAG_BITS != 0))
     }
 
     fn character_key(&mut self, record: i32) -> Option<u16> {

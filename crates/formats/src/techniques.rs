@@ -532,6 +532,39 @@ impl TransformationState {
         Ok(TransformEvent::Transformed(kind))
     }
 
+    /// Triggers a story-scripted transformation (e.g. `accessor 60 (slot=0, 0x2e)` Super Saiyan
+    /// in PKG 125 Satan City Bank Robbery, or `0x24` Great Saiyaman in PKG 131), bypassing the
+    /// player Ki gate. Returns `true` if a new transition animation started.
+    pub fn begin_scripted_transform(&mut self, kind: TransformKind) -> bool {
+        if self.active == Some(kind) && !self.is_animating() {
+            return false;
+        }
+        let from = self.active;
+        self.active = Some(kind);
+        self.fusion_ticks_remaining = match kind {
+            TransformKind::FusionDance => FUSION_DANCE_DURATION_TICKS,
+            _ => 0,
+        };
+        self.phase = TransformPhase::Charging {
+            target: kind,
+            from,
+            frame: 0,
+        };
+        true
+    }
+
+    /// Triggers a story-scripted revert to base form (e.g. `accessor 60 (slot=0, 0x30)` in PKG
+    /// 128 after the bank robbery). Returns `true` if a revert animation started.
+    pub fn begin_scripted_revert(&mut self) -> bool {
+        let Some(from) = self.active else {
+            return false;
+        };
+        self.active = None;
+        self.fusion_ticks_remaining = 0;
+        self.phase = TransformPhase::Reverting { from, frame: 0 };
+        true
+    }
+
     /// Advances the visual transformation / revert animation by one 60 Hz frame.
     pub fn step_animation(&mut self) -> TransformAnimStep {
         match self.phase {

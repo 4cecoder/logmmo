@@ -2053,6 +2053,33 @@ impl FieldScene {
         updated
     }
 
+    /// Triggers a story-scripted player transformation (`Some(kind)`) or revert (`None`) from
+    /// cutscene bytecode (`accessor 60`, e.g. PKG 125 Super Saiyan, PKG 128 revert, PKG 131
+    /// Great Saiyaman).
+    pub(crate) fn trigger_scripted_transform(&mut self, target: Option<TransformKind>) {
+        let started = match target {
+            Some(kind) => self.transformation.begin_scripted_transform(kind),
+            None => self.transformation.begin_scripted_revert(),
+        };
+        if started {
+            self.pending_sfx.push(TRANSFORM_SFX);
+        }
+    }
+
+    /// Advances the active Super Saiyan / SSJ3 / Great Saiyaman / Fusion transformation animation
+    /// by one 60 Hz frame, triggering the peak-flash SFX and camera shake.
+    pub(crate) fn step_transformation_animation(&mut self) {
+        if let TransformAnimStep::PeakFlashEntered(_) = self.transformation.step_animation() {
+            self.pending_sfx.push(TRANSFORM_SFX);
+            self.shake_frames = self.shake_frames.max(BONK_SHAKE_FRAMES);
+        }
+    }
+
+    /// Whether a transformation or revert animation is currently in progress.
+    pub(crate) fn transformation_busy(&self) -> bool {
+        self.transformation.is_animating()
+    }
+
     /// Advances melee/shake/defeat-burst timers during cutscenes so a killing blow doesn't freeze
     /// mid-punch with a stuck defeat burst crosshair on screen (`BUG-0025`).
     pub(crate) fn tick_cutscene_transient_fx(&mut self) {
@@ -2343,10 +2370,7 @@ impl FieldScene {
                 .regen_tick(std::slice::from_mut(&mut self.stats), 0);
         }
         // Advance active Super Saiyan / SSJ3 / Great Saiyaman / Fusion transformation animation.
-        if let TransformAnimStep::PeakFlashEntered(_) = self.transformation.step_animation() {
-            self.pending_sfx.push(TRANSFORM_SFX);
-            self.shake_frames = self.shake_frames.max(BONK_SHAKE_FRAMES);
-        }
+        self.step_transformation_animation();
         // Smooth Super Saiyan / SSJ3 Ki drain & Fusion Dance countdown (auto-reverts at 0 Ki).
         if self.transformation.is_transformed()
             && !self.transformation.is_animating()

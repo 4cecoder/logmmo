@@ -7,7 +7,7 @@ Agents: run `uv run python scripts/bugs.py fix <BUG-ID> "<resolution>"` to clear
 
 _No open bugs._
 
-## Fixed / Cleared (25)
+## Fixed / Cleared (26)
 
 - [x] **BUG-0001** `[BUG]` can't get to the inventory menu on pc -> _Extracted header+0x04 256-byte palette_remap tables across all 65 palette-shifted profiles in sprite_extract.rs and extract-sprites.rs (a43112c), preserving King Yemma 96x64 multi-OAM sprites_
 - [x] **BUG-0002** `[BUG]` when i open a chest character doesn't raise the item above head like it does in rom -> _Triggered SupplyPickupEffect overhead item-raise celebration (slot 12 + floating glowing item + sparkles) on chest pickups_
@@ -34,3 +34,4 @@ _No open bugs._
 - [x] **BUG-0023** `[BUG]` i cant hit the bazooka guy -> _Allowed ObjectRole::Unknown FieldObjects with HP counters (e.g. Bazooka enemy type 75 in 2,14,1) to spawn as hittable enemies_
 - [x] **BUG-0024** `[BUG]` doesn't change into great sayaiman or something or golden hair idk but scene stops and sprites all freeze idk how to continue and finish the scene -> _Added pending_defeat_queue (VecDeque) so simultaneous scripted fighter defeats (e.g. both Satan City bank robbers killed by Electric Kamehameha -> packages 126 & 127) never drop the second defeat package_
 - [x] **BUG-0025** `[BUG]` freezes when defeating guys at bank -> _Added tick_cutscene_transient_fx() inside step_script_lists() so melee punch frames, screen shake, and defeat burst crosshairs finish cleanly during boss-defeat cutscenes like PKG 128, and added pkg_128_bank_robbers regression test_
+- [x] **BUG-0026** `[BUG]` in cut he supposed to turn supersayain but it freezes and he doesnt -> _Wired accessor 60 scripted form transitions (23=Super Saiyan, 18=Great Saiyaman, 24=Revert to Base) in script_actors.rs + begin_scripted_transform/revert in techniques.rs + cutscene transformation animation stepping & accessor 155 live transform sync; verified with pkg_125_bank_robbery_intro_transforms_gohan_ssj_and_pkg_128_reverts_
