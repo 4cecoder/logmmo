@@ -2069,6 +2069,78 @@ impl FieldScene {
         positions
     }
 
+    /// Rich structured diagnostics for the in-game `F2` bug reporter (leader, cutscene state,
+    /// visible objects, camera/map bounds, player timers, and build info).
+    pub fn debug_rich_telemetry(&self) -> serde_json::Value {
+        let (cx, cy) = self.camera.pixels();
+        let (map_w, map_h) = self
+            .bundle
+            .map(self.key.group, self.key.area_id, self.key.selector)
+            .map(|m| {
+                (
+                    i32::from(m.descriptor.dimensions_raw[0])
+                        + i32::try_from(FRAME_WIDTH).unwrap_or(240),
+                    i32::from(m.descriptor.dimensions_raw[1])
+                        + i32::try_from(FRAME_HEIGHT).unwrap_or(160),
+                )
+            })
+            .unwrap_or((240, 160));
+        let visible_objects: Vec<serde_json::Value> = self
+            .objects
+            .iter()
+            .filter(|o| o.is_present(&self.state, &self.gates) && (o.visible || o.object_id.is_some()))
+            .take(24)
+            .map(|o| {
+                let (ox, oy) = o.pixels();
+                serde_json::json!({
+                    "placement": o.placement,
+                    "profile": o.profile,
+                    "slot": o.slot,
+                    "object_id": o.object_id,
+                    "pos": [ox, oy],
+                    "is_enemy": o.enemy.is_some(),
+                    "hp": o.enemy.as_ref().map(|(e, _)| e.hp),
+                    "hurt_frames": o.hurt_frames,
+                })
+            })
+            .collect();
+        serde_json::json!({
+            "leader": {
+                "index": self.state.leader(),
+                "character_id": self.state.leader_character(),
+                "name": self.leader_character_name(),
+                "sprite_profile": self.player_profile(),
+                "portrait_id": self.leader_portrait_id(),
+                "transform_phase": format!("{:?}", self.transformation.phase()),
+                "active_form": self.transformation.active_form().map(|f| format!("{f:?}")),
+            },
+            "active_cutscene": {
+                "script_busy": self.script_busy(),
+                "pending_talk": self.pending_talk,
+                "pending_zone": self.pending_zone,
+                "opponent_bar": self.opponent_bar.as_ref().map(|b| b.placement),
+            },
+            "visible_objects": visible_objects,
+            "camera_and_bounds": {
+                "camera": [cx, cy],
+                "map_size": [map_w, map_h],
+            },
+            "player_timers": {
+                "invuln_frames": self.invuln_frames,
+                "bonk_frames": self.bonk_frames,
+                "melee_frames": self.melee_frames,
+                "defeat_active": self.defeat.is_some(),
+                "entry_fade": self.entry_fade.is_some(),
+                "supply_pickup_id": self.supply_pickup.as_ref().map(SupplyPickupEffect::supply_id),
+            },
+            "build": {
+                "version": env!("CARGO_PKG_VERSION"),
+                "os": std::env::consts::OS,
+                "arch": std::env::consts::ARCH,
+            },
+        })
+    }
+
     /// Returns the active player animation `(slot, frame_index)` that `compose_viewport` renders.
     pub fn debug_player_pose(&self) -> (usize, usize) {
         self.current_player_pose()

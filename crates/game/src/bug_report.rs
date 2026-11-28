@@ -51,6 +51,8 @@ pub struct BugTelemetry {
     pub duplicate_spawns: usize,
     #[serde(default)]
     pub map_layers: Vec<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -890,6 +892,7 @@ fn collect_telemetry(screen: &Screen, field: &FieldScene) -> BugTelemetry {
         enemy_count,
         duplicate_spawns,
         map_layers: field.debug_map_layers().to_vec(),
+        details: Some(field.debug_rich_telemetry()),
     }
 }
 
@@ -1304,6 +1307,7 @@ mod tests {
                 enemy_count: 1,
                 duplicate_spawns: 0,
                 map_layers: vec![true, false],
+                details: None,
             },
         };
 
@@ -1353,6 +1357,7 @@ mod tests {
                 enemy_count: 1,
                 duplicate_spawns: 0,
                 map_layers: vec![true, false],
+                details: None,
             },
             Some(vec![0u8; 8192]),
         );
