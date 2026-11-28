@@ -8,18 +8,24 @@ use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
 
 use bevy::app::AppExit;
+use bevy::input::ButtonInput;
+use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
+use serde_json::json;
 
+use crate::cutscene_screen::CutsceneFlow;
 use crate::display::DisplayViewport;
 use crate::field_screen::FieldScene;
 use crate::gameplay::GameImage;
 use crate::input::GameButton;
+use crate::menu_screen::MenuFlow;
 use crate::screen::Screen;
 
-/// Button bits injected by the QA controller for the current tick.
+/// Button bits and optional keyboard key injected by the QA controller for the current tick.
 #[derive(Resource, Default, Clone, Copy, Debug)]
 pub struct QaInputOverride {
     pub bits: u16,
+    pub key: Option<KeyCode>,
     pub remaining_frames: u32,
 }
 
@@ -33,6 +39,7 @@ struct PendingWait {
 pub struct QaControlServer {
     listener: Option<TcpListener>,
     waiting: Vec<PendingWait>,
+    pub sim_ticks: u64,
 }
 
 impl QaControlServer {
@@ -46,6 +53,7 @@ impl QaControlServer {
         Ok(Self {
             listener: Some(listener),
             waiting: Vec::new(),
+            sim_ticks: 0,
         })
     }
 }
@@ -62,6 +70,20 @@ fn parse_button(name: &str) -> Option<GameButton> {
         "right" => Some(GameButton::Right),
         "l" => Some(GameButton::L),
         "r" => Some(GameButton::R),
+        _ => None,
+    }
+}
+
+fn parse_key(name: &str) -> Option<KeyCode> {
+    match name.to_ascii_lowercase().as_str() {
+        "f2" => Some(KeyCode::F2),
+        "f3" => Some(KeyCode::F3),
+        "f4" => Some(KeyCode::F4),
+        "f5" => Some(KeyCode::F5),
+        "f6" => Some(KeyCode::F6),
+        "f9" => Some(KeyCode::F9),
+        "f10" => Some(KeyCode::F10),
+        "f11" => Some(KeyCode::F11),
         _ => None,
     }
 }
@@ -155,15 +177,25 @@ pub fn tick_qa_control(
     mut qa_input: ResMut<QaInputOverride>,
     mut screen: ResMut<Screen>,
     mut field: ResMut<FieldScene>,
+    mut cutscene: Option<ResMut<CutsceneFlow>>,
+    menu: Option<Res<MenuFlow>>,
+    mut keys: Option<ResMut<ButtonInput<KeyCode>>>,
     display: Option<Res<DisplayViewport>>,
     image: Res<GameImage>,
     images: Res<Assets<Image>>,
     mut exit: MessageWriter<AppExit>,
 ) {
+    server.sim_ticks = server.sim_ticks.wrapping_add(1);
+
     if qa_input.remaining_frames > 0 {
         qa_input.remaining_frames -= 1;
         if qa_input.remaining_frames == 0 {
             qa_input.bits = 0;
+            if let Some(code) = qa_input.key.take()
+                && let Some(ref mut kb) = keys
+            {
+                kb.release(code);
+            }
         }
     }
 
@@ -212,22 +244,51 @@ pub fn tick_qa_control(
                 let vp = display
                     .as_deref()
                     .map_or([240, 160], |d| [d.viewport.width, d.viewport.height]);
-                let reply = format!(
-                    r#"{{"ok":true,"screen":"{:?}","map":[{},{},{}],"player_pixels":[{},{}],"hp":[{},{}],"ki":[{},{}],"viewport":[{},{}],"bg_visible_mask":{}}}"#,
-                    *screen,
-                    key.group,
-                    key.area_id,
-                    key.selector,
-                    px,
-                    py,
-                    hp,
-                    max_hp,
-                    ki,
-                    max_ki,
-                    vp[0],
-                    vp[1],
-                    field.bg_visible_mask
-                );
+                let (object_count, enemy_count, duplicate_spawns) = field.debug_object_counts();
+                let transformation = field
+                    .transformation
+                    .active_form()
+                    .map(|form| format!("{form:?}"));
+                let techniques: Vec<u8> = field
+                    .state
+                    .leader_record()
+                    .map_or_else(Vec::new, |r| r.techniques().to_vec());
+                let enemies: Vec<_> = field
+                    .active_enemies_telemetry()
+                    .into_iter()
+                    .map(|(profile, slot, placement, (ex, ey), ehp, max_ehp)| {
+                        json!({
+                            "profile": profile,
+                            "slot": slot,
+                            "placement": placement,
+                            "pixels": [ex, ey],
+                            "hp": ehp,
+                            "max_hp": max_ehp,
+                        })
+                    })
+                    .collect();
+                let reply = json!({
+                    "ok": true,
+                    "screen": format!("{:?}", *screen),
+                    "map": [key.group, key.area_id, key.selector],
+                    "player_pixels": [px, py],
+                    "hp": [hp, max_hp],
+                    "ki": [ki, max_ki],
+                    "viewport": [vp[0], vp[1]],
+                    "bg_visible_mask": field.bg_visible_mask,
+                    "sim_ticks": server.sim_ticks,
+                    "frame_count": field.frame_count(),
+                    "menu_screen": menu.as_ref().map(|m| format!("{:?}", m.screen())),
+                    "menu_selected": menu.as_ref().map(|m| m.selected()),
+                    "transformation": transformation,
+                    "active_technique": field.active_technique_id(),
+                    "techniques": techniques,
+                    "object_count": object_count,
+                    "enemy_count": enemy_count,
+                    "duplicate_spawns": duplicate_spawns,
+                    "enemies": enemies,
+                })
+                .to_string();
                 send_json(&mut stream, &reply);
             }
             "warp" => {
@@ -268,8 +329,29 @@ pub fn tick_qa_control(
                     .unwrap_or(6)
                     .max(1);
                 if let Some(btn) = parse_button(btn_name) {
+                    if let Some(prev_key) = qa_input.key.take()
+                        && let Some(ref mut kb) = keys
+                    {
+                        kb.release(prev_key);
+                    }
                     qa_input.bits = btn.mask();
                     qa_input.remaining_frames = count;
+                    server.waiting.push(PendingWait {
+                        stream,
+                        remaining_frames: count,
+                    });
+                } else if let Some(code) = parse_key(btn_name) {
+                    if let Some(prev_key) = qa_input.key.take()
+                        && let Some(ref mut kb) = keys
+                    {
+                        kb.release(prev_key);
+                    }
+                    qa_input.bits = 0;
+                    qa_input.key = Some(code);
+                    qa_input.remaining_frames = count;
+                    if let Some(ref mut kb) = keys {
+                        kb.press(code);
+                    }
                     server.waiting.push(PendingWait {
                         stream,
                         remaining_frames: count,
@@ -278,6 +360,47 @@ pub fn tick_qa_control(
                     send_json(
                         &mut stream,
                         &format!(r#"{{"ok":false,"message":"unknown button: {btn_name}"}}"#),
+                    );
+                }
+            }
+            "run_pkg" => {
+                if let Some(pkg) = parts.next().and_then(|s| s.parse::<u16>().ok()) {
+                    if let Some(ref mut flow) = cutscene {
+                        let state = field.state_for_cutscene();
+                        if flow.start(pkg, state) {
+                            *screen = Screen::Cutscene;
+                            send_json(&mut stream, &json!({"ok": true, "package": pkg}).to_string());
+                        } else {
+                            send_json(
+                                &mut stream,
+                                &json!({"ok": false, "message": format!("unknown package: {pkg}")})
+                                    .to_string(),
+                            );
+                        }
+                    } else {
+                        send_json(
+                            &mut stream,
+                            r#"{"ok":false,"message":"cutscene flow unavailable"}"#,
+                        );
+                    }
+                } else {
+                    send_json(
+                        &mut stream,
+                        r#"{"ok":false,"message":"usage: run_pkg <package_id>"}"#,
+                    );
+                }
+            }
+            "set_enemy_hp" => {
+                if let Some(hp) = parts.next().and_then(|s| s.parse::<u32>().ok()) {
+                    let updated = field.set_active_enemy_hp(hp);
+                    send_json(
+                        &mut stream,
+                        &json!({"ok": true, "updated": updated, "hp": hp}).to_string(),
+                    );
+                } else {
+                    send_json(
+                        &mut stream,
+                        r#"{"ok":false,"message":"usage: set_enemy_hp <hp_units>"}"#,
                     );
                 }
             }
@@ -330,5 +453,22 @@ pub fn tick_qa_control(
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{parse_button, parse_key};
+    use crate::input::GameButton;
+    use bevy::input::keyboard::KeyCode;
+
+    #[test]
+    fn parses_gba_buttons_and_function_keys() {
+        assert_eq!(parse_button("r"), Some(GameButton::R));
+        assert_eq!(parse_button("Select"), Some(GameButton::Select));
+        assert_eq!(parse_button("f9"), None);
+        assert_eq!(parse_key("f9"), Some(KeyCode::F9));
+        assert_eq!(parse_key("F10"), Some(KeyCode::F10));
+        assert_eq!(parse_key("invalid"), None);
     }
 }

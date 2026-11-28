@@ -97,6 +97,10 @@ impl MenuFlow {
         self.menu.screen()
     }
 
+    pub fn selected(&self) -> usize {
+        self.menu.selected()
+    }
+
     pub fn options(&self) -> OptionsRecord {
         self.menu.options()
     }
