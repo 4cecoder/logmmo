@@ -36,6 +36,10 @@ pub const OFFICIAL_REDIRECT_URIS: [&str; 3] = [
 pub struct Env {
     /// Optional Discord OAuth client secret if confidential client exchange is enabled.
     pub DISCORD_CLIENT_SECRET: Option<String>,
+    /// LiveKit API key & secret (stored strictly in SpacetimeDB server env vars on beasty).
+    pub LIVEKIT_API_KEY: Option<String>,
+    pub LIVEKIT_API_SECRET: Option<String>,
+    pub LIVEKIT_PUBLIC_URL: Option<String>,
 }
 
 // ============================================================================
@@ -236,6 +240,13 @@ pub struct ActiveCoopRoomDetail {
     pub member_count: u8,
 }
 
+#[derive(SpacetimeType, Clone, Debug, PartialEq, Eq)]
+pub struct VoiceRoomToken {
+    pub server_url: String,
+    pub room_name: String,
+    pub jwt: String,
+}
+
 // ============================================================================
 // Discord API Deserialization
 // ============================================================================
@@ -427,6 +438,68 @@ fn verify_bearer_and_bind(
     });
 
     Ok(profile)
+}
+
+/// Mints a short-lived HS256 LiveKit JWT scoped strictly to the caller's active Co-Op room.
+/// Requires verified Discord OAuth2 + active membership in a Co-Op room.
+#[procedure]
+pub fn request_voice_token(ctx: &mut ProcedureContext) -> Result<VoiceRoomToken, String> {
+    let api_key = ctx
+        .env
+        .LIVEKIT_API_KEY()
+        .filter(|s| !s.trim().is_empty())
+        .ok_or_else(|| "Voice server not configured yet".to_string())?;
+    let api_secret = ctx
+        .env
+        .LIVEKIT_API_SECRET()
+        .filter(|s| !s.trim().is_empty())
+        .ok_or_else(|| "Voice server secret not configured".to_string())?;
+    let server_url = ctx
+        .env
+        .LIVEKIT_PUBLIC_URL()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "wss://logmmo-voice.seridian.dev".to_string());
+
+    let sender = ctx.sender();
+    let (discord_id, display_name, join_code, now_secs) = ctx.with_tx(|tx| {
+        let Some(session) = tx.db.verified_session().identity().find(sender) else {
+            return Err("Discord authentication required for LiveKit voice".to_string());
+        };
+        let Some(member) = tx.db.coop_member().identity().find(sender) else {
+            return Err("Join a Co-Op room before connecting to voice chat".to_string());
+        };
+        let secs = (tx.timestamp.to_micros_since_unix_epoch() / 1_000_000).max(0) as u64;
+        Ok((session.discord_id, session.global_name, member.join_code, secs))
+    })?;
+
+    let room_name = format!("logmmo-{join_code}");
+    let header_b64 = base64url_no_pad(br#"{"alg":"HS256","typ":"JWT"}"#);
+    let payload_json = serde_json::json!({
+        "iss": api_key.trim(),
+        "sub": discord_id,
+        "name": display_name,
+        "nbf": now_secs.saturating_sub(10),
+        "exp": now_secs.saturating_add(7200),
+        "video": {
+            "room": room_name,
+            "roomJoin": true,
+            "canPublish": true,
+            "canSubscribe": true,
+            "canPublishData": true
+        }
+    })
+    .to_string();
+    let payload_b64 = base64url_no_pad(payload_json.as_bytes());
+    let signing_input = format!("{header_b64}.{payload_b64}");
+    let sig = hmac_sha256(api_secret.trim().as_bytes(), signing_input.as_bytes());
+    let sig_b64 = base64url_no_pad(&sig);
+    let jwt = format!("{signing_input}.{sig_b64}");
+
+    Ok(VoiceRoomToken {
+        server_url,
+        room_name,
+        jwt,
+    })
 }
 
 // ============================================================================
@@ -1138,7 +1211,7 @@ fn url_encode(input: &str) -> String {
     out
 }
 
-fn sha256_hex(data: &[u8]) -> String {
+fn sha256_bytes(data: &[u8]) -> [u8; 32] {
     const K: [u32; 64] = [
         0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
         0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
@@ -1208,12 +1281,64 @@ fn sha256_hex(data: &[u8]) -> String {
         }
     }
 
+    let mut out = [0u8; 32];
+    for (i, word) in state.iter().enumerate() {
+        out[i * 4..i * 4 + 4].copy_from_slice(&word.to_be_bytes());
+    }
+    out
+}
+
+fn sha256_hex(data: &[u8]) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
+    let digest = sha256_bytes(data);
     let mut out = String::with_capacity(64);
-    for word in state {
-        for byte in word.to_be_bytes() {
-            out.push(HEX[(byte >> 4) as usize] as char);
-            out.push(HEX[(byte & 0x0F) as usize] as char);
+    for byte in digest {
+        out.push(HEX[(byte >> 4) as usize] as char);
+        out.push(HEX[(byte & 0x0F) as usize] as char);
+    }
+    out
+}
+
+fn hmac_sha256(key: &[u8], msg: &[u8]) -> [u8; 32] {
+    let mut block_key = [0u8; 64];
+    if key.len() > 64 {
+        let h = sha256_bytes(key);
+        block_key[..32].copy_from_slice(&h);
+    } else {
+        block_key[..key.len()].copy_from_slice(key);
+    }
+    let mut ipad = [0x36u8; 64];
+    let mut opad = [0x5Cu8; 64];
+    for i in 0..64 {
+        ipad[i] ^= block_key[i];
+        opad[i] ^= block_key[i];
+    }
+    let mut inner = Vec::with_capacity(64 + msg.len());
+    inner.extend_from_slice(&ipad);
+    inner.extend_from_slice(msg);
+    let inner_hash = sha256_bytes(&inner);
+
+    let mut outer = Vec::with_capacity(64 + 32);
+    outer.extend_from_slice(&opad);
+    outer.extend_from_slice(&inner_hash);
+    sha256_bytes(&outer)
+}
+
+fn base64url_no_pad(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = u32::from(chunk[0]);
+        let b1 = u32::from(*chunk.get(1).unwrap_or(&0));
+        let b2 = u32::from(*chunk.get(2).unwrap_or(&0));
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((triple >> 18) & 0x3F) as usize] as char);
+        out.push(TABLE[((triple >> 12) & 0x3F) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(TABLE[((triple >> 6) & 0x3F) as usize] as char);
+        }
+        if chunk.len() > 2 {
+            out.push(TABLE[(triple & 0x3F) as usize] as char);
         }
     }
     out

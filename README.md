@@ -26,8 +26,8 @@
 
 - **True 16:9 HD Widescreen at 60 FPS (Bevy 0.20):** Native Rust + Bevy 0.20 engine (zero emulator wrapper) with crisp Retina HUD assets, 2.5D Earth World Map flight, metallic GBA Scouter, and live Dragon Radar.
 - **100% On-Device Pure-Rust GBA Cartridge Carver:** Pick your legally dumped US `.gba` cartridge directly inside the Android, macOS, Windows, Linux, or WebAssembly app and LogMMO carves all ~14,094 maps, sprites, fonts, scripts, portraits, VFX, and audio natively in under 5 seconds with live stage-by-stage progress.
-- **Cross-Platform Co-Op & Server Autofind:** Play LAN / Wi-Fi / Tailnet Co-Op right from `Pause -> Options -> CO-OP`, or autofind public rooms and private 6-character join codes at [4cecoder.github.io/logmmo/coop/](https://4cecoder.github.io/logmmo/coop/).
-- **Discord OAuth2, Cloud Save Sync & Scouter Leaderboard:** Sign in with Discord to sync your 8 KB `save.eep` across macOS, Android, and Web via our hardened SpacetimeDB backend, earn Scouter Power Level ranks (`Earthling` -> `God of Destruction`), and unlock badges at [/profile/](https://4cecoder.github.io/logmmo/profile/).
+- **Cross-Platform Co-Op, Prologue Ghost Mode & Spatial Voice:** Play Co-Op right from `Pause -> Options -> CO-OP` or [4cecoder.github.io/logmmo/coop/](https://4cecoder.github.io/logmmo/coop/). Join friends even during Saga 1 Prologue as a translucent spirit ghost, reserve your Z-Fighter slot, and unlock full worldwide roaming + LiveKit room-scoped voice chat automatically when Prologue finishes.
+- **Discord OAuth2, Cloud Save Sync & Scouter Leaderboard:** Sign in with Discord to sync your 8 KB `save.eep` across macOS, Android, and Web with anti-wipe & integrity guards, earn Scouter Power Level ranks (`Earthling` -> `God of Destruction`), and unlock badges at [/profile/](https://4cecoder.github.io/logmmo/profile/).
 - **Silent & Manual Auto-Updates (`LMD1` Delta + SHA-256):** Automatic background checks on startup + one-tap `AUTO UPDATE` inside `Pause -> Options -> SYSTEM` (or `F10` on desktop).
 - **In-Game Bug Reporter (`F2` / Android `BUG` Pill):** Snap a screenshot + live telemetry straight to the Bug Hub so fixes ship fast.
 
