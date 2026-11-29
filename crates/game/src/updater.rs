@@ -429,8 +429,17 @@ impl UpdateChecker {
             .unwrap_or_else(|_| DEFAULT_MANIFEST_URL.to_string());
         let (tx, rx) = mpsc::channel();
         thread::spawn(move || {
-            let result = fetch_and_stage_update(&manifest_url, CURRENT_VERSION);
-            let _ = tx.send(result);
+            loop {
+                let result = fetch_and_stage_update(&manifest_url, CURRENT_VERSION);
+                let found_update = matches!(
+                    result,
+                    UpdateStatus::ReadyToApply { .. } | UpdateStatus::Available { .. }
+                );
+                if tx.send(result).is_err() || found_update {
+                    break;
+                }
+                thread::sleep(std::time::Duration::from_secs(300));
+            }
         });
         Self {
             status: UpdateStatus::Checking,

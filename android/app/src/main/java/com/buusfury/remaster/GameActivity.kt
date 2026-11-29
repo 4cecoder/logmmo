@@ -65,11 +65,31 @@ class GameActivity : ComponentActivity() {
         engineHandle = BuusNativeBridge.nativeInit(assetsDir.absolutePath, savePath.absolutePath)
         audioEngine = AudioEngine(this, assetsDir)
 
-        // Rigorous silent background update check + SHA-256 pre-download on Android gameplay start.
+        // Rigorous periodic background update check + SHA-256 pre-download (on start + every 5 min).
         Thread {
-            runCatching {
-                val update = UpdateManager.checkForUpdate() ?: return@Thread
-                UpdateManager.downloadAndVerifyApk(this, update) {}
+            while (!isFinishing && !isDestroyed) {
+                runCatching {
+                    val update = UpdateManager.checkForUpdate()
+                    if (update != null) {
+                        val alreadyCached = UpdateManager.cachedVerifiedApk(this, update) != null
+                        UpdateManager.downloadAndVerifyApk(this, update) {}
+                        if (!alreadyCached) {
+                            runOnUiThread {
+                                Toast.makeText(
+                                    this,
+                                    "LogMMO v${update.version} ready! Open Pause -> Options -> SYSTEM -> AUTO UPDATE.",
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                            }
+                        }
+                        return@Thread
+                    }
+                }
+                try {
+                    Thread.sleep(5 * 60 * 1000L)
+                } catch (_: InterruptedException) {
+                    return@Thread
+                }
             }
         }.start()
 

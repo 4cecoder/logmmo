@@ -71,9 +71,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun checkForUpdates() {
         viewModelScope.launch(Dispatchers.IO) {
-            val update = runCatching { UpdateManager.checkForUpdate() }.getOrNull() ?: return@launch
-            _uiState.update { it.copy(availableUpdate = update) }
-            prestageUpdate(update, userInitiated = false)
+            while (true) {
+                val update = runCatching { UpdateManager.checkForUpdate() }.getOrNull()
+                if (update != null) {
+                    _uiState.update { it.copy(availableUpdate = update) }
+                    prestageUpdate(update, userInitiated = false)
+                }
+                kotlinx.coroutines.delay(5 * 60 * 1000L)
+            }
         }
     }
 
