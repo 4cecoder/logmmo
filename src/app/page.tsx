@@ -54,8 +54,8 @@ const LAYERS = [
   },
   {
     icon: Mic,
-    title: "v0.2.0 MMO World Hub & Proximity Voice",
-    body: "Expanding next to 100s-of-players sharded World Hubs, Anti-Grief instanced story co-op, and LiveKit spatial proximity voice chat.",
+    title: "LiveKit Room Voice & Prologue Spirit Ghosts",
+    body: "Join friends even during Saga 1 Prologue as a translucent spirit ghost, reserve your Z-Fighter slot, and connect to Discord-gated LiveKit room voice chat.",
   },
 ];
 
