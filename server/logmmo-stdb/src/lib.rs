@@ -113,6 +113,26 @@ pub struct CoopMember {
     pub reserved_fighter: String,
     #[default(true)]
     pub is_ghost: bool,
+    /// Relay peer slot inside the room (1 = host, 2..=4 guests). Used by the HTTP relay.
+    #[default(0)]
+    pub peer_slot: u8,
+}
+
+/// Short-lived relay mailbox so HTTP-only clients (desktop, Android, web) can play co-op
+/// through the public gateway without WebSockets. Payloads are opaque co-op JSON lines.
+#[table(accessor = coop_relay)]
+#[derive(Clone, Debug)]
+pub struct CoopRelay {
+    #[primary_key]
+    #[auto_inc]
+    pub seq: u64,
+    #[index(btree)]
+    pub join_code: String,
+    /// 0 = broadcast to everyone except the sender.
+    pub to_slot: u8,
+    pub from_slot: u8,
+    pub payload: String,
+    pub created_at: Timestamp,
 }
 
 #[table(accessor = player_profile)]
@@ -217,6 +237,14 @@ pub struct CloudSaveSnapshot {
     pub device_label: String,
     pub client_version: String,
     pub updated_at: Timestamp,
+}
+
+#[derive(SpacetimeType, Clone, Debug, PartialEq, Eq)]
+pub struct CoopInboxMessage {
+    pub seq: u64,
+    pub from_slot: u8,
+    pub to_slot: u8,
+    pub payload: String,
 }
 
 #[derive(SpacetimeType, Clone, Debug, PartialEq, Eq)]
@@ -660,6 +688,7 @@ pub fn host_coop_room(
         joined_at: ctx.timestamp,
         reserved_fighter: "Goku".to_string(),
         is_ghost: false,
+        peer_slot: 1,
     });
     award_coop_progress(ctx, &session, true);
     Ok(())
@@ -699,6 +728,7 @@ pub fn join_coop_room_by_code(ctx: &ReducerContext, join_code: String) -> Result
         joined_at: ctx.timestamp,
         reserved_fighter: String::new(),
         is_ghost: !room.prologue_complete,
+        peer_slot: next_free_slot(ctx, &code),
     });
     ctx.db.coop_room().join_code().update(CoopRoom {
         member_count: room.member_count.saturating_add(1),
@@ -823,9 +853,76 @@ pub fn leave_coop_room(ctx: &ReducerContext) -> Result<(), String> {
     Ok(())
 }
 
+/// Rooms are kept alive by host heartbeats and reaped by [`reap_stale_rooms`]. HTTP-only clients
+/// open and close a short connection per call, so a disconnect must never evict a player.
 #[reducer(client_disconnected)]
-pub fn on_disconnect(ctx: &ReducerContext) {
-    leave_current_room_internal(ctx, ctx.sender());
+pub fn on_disconnect(_ctx: &ReducerContext) {}
+
+const ROOM_STALE_MICROS: i64 = 45_000_000;
+const RELAY_TTL_MICROS: i64 = 15_000_000;
+const RELAY_MAX_PAYLOAD: usize = 4096;
+const RELAY_MAX_BACKLOG: usize = 256;
+
+/// Deletes rooms whose host stopped heartbeating, plus expired relay messages. Safe for anyone
+/// to call (no auth): it only removes already-dead state.
+#[reducer]
+pub fn reap_stale_rooms(ctx: &ReducerContext) {
+    let stale_before = ctx.timestamp - TimeDuration::from_micros(ROOM_STALE_MICROS);
+    let dead: Vec<String> = ctx
+        .db
+        .coop_room()
+        .iter()
+        .filter(|r| r.last_heartbeat < stale_before)
+        .map(|r| r.join_code)
+        .collect();
+    for code in dead {
+        close_room_internal(ctx, &code);
+        let rows: Vec<u64> = ctx.db.coop_relay().join_code().filter(&code).map(|m| m.seq).collect();
+        for seq in rows {
+            ctx.db.coop_relay().seq().delete(seq);
+        }
+    }
+    let msg_before = ctx.timestamp - TimeDuration::from_micros(RELAY_TTL_MICROS);
+    let old: Vec<u64> = ctx
+        .db
+        .coop_relay()
+        .iter()
+        .filter(|m| m.created_at < msg_before)
+        .map(|m| m.seq)
+        .collect();
+    for seq in old {
+        ctx.db.coop_relay().seq().delete(seq);
+    }
+}
+
+/// Sends one opaque co-op JSON line to a peer slot (0 = everyone else in the room).
+#[reducer]
+pub fn coop_relay_send(ctx: &ReducerContext, to_slot: u8, payload: String) -> Result<(), String> {
+    let _session = require_verified_session(ctx)?;
+    if payload.len() > RELAY_MAX_PAYLOAD {
+        return Err("Relay payload too large".into());
+    }
+    let member = ctx
+        .db
+        .coop_member()
+        .identity()
+        .find(ctx.sender())
+        .ok_or_else(|| "Join a Co-Op room first".to_string())?;
+    if member.peer_slot == 0 {
+        return Err("Rejoin the room to get a relay slot".into());
+    }
+    if ctx.db.coop_relay().join_code().filter(&member.join_code).count() >= RELAY_MAX_BACKLOG {
+        return Err("Relay backlog full, slow down".into());
+    }
+    ctx.db.coop_relay().insert(CoopRelay {
+        seq: 0,
+        join_code: member.join_code,
+        to_slot,
+        from_slot: member.peer_slot,
+        payload,
+        created_at: ctx.timestamp,
+    });
+    Ok(())
 }
 
 // ============================================================================
@@ -880,6 +977,28 @@ pub fn public_coop_rooms(ctx: &AnonymousViewContext) -> Vec<PublicCoopRoomSummar
             max_players: r.max_players,
             member_count: r.member_count,
             created_at: r.created_at,
+        })
+        .collect()
+}
+
+/// Per-member relay inbox (poll with `WHERE seq > N`). Only the caller's room and slot.
+#[view(accessor = my_coop_inbox, public)]
+pub fn my_coop_inbox(ctx: &ViewContext) -> Vec<CoopInboxMessage> {
+    let Some(member) = ctx.db.coop_member().identity().find(ctx.sender()) else {
+        return Vec::new();
+    };
+    ctx.db
+        .coop_relay()
+        .join_code()
+        .filter(&member.join_code)
+        .filter(|m| {
+            m.to_slot == member.peer_slot || (m.to_slot == 0 && m.from_slot != member.peer_slot)
+        })
+        .map(|m| CoopInboxMessage {
+            seq: m.seq,
+            from_slot: m.from_slot,
+            to_slot: m.to_slot,
+            payload: m.payload,
         })
         .collect()
 }
@@ -1137,6 +1256,11 @@ fn leave_current_room_internal(ctx: &ReducerContext, sender: Identity) {
             });
         }
     }
+}
+
+fn next_free_slot(ctx: &ReducerContext, code: &String) -> u8 {
+    let used: Vec<u8> = ctx.db.coop_member().join_code().filter(code).map(|m| m.peer_slot).collect();
+    (2u8..=4).find(|slot| !used.contains(slot)).unwrap_or(0)
 }
 
 fn close_room_internal(ctx: &ReducerContext, join_code: &String) {
