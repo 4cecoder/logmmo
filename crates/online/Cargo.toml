@@ -7,4 +7,5 @@ description = "HTTP client for LogMMO online co-op (identity, rooms, relay) thro
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
+logmmo-discord.workspace = true
 ureq = { version = "2", features = ["json"] }

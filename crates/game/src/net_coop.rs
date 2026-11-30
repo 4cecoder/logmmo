@@ -5,11 +5,12 @@
 //! independently, story flags stay synchronized across the party, and after the prologue
 //! completes each player exclusively claims one of the five playable Z-fighters.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::error::Error;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 static DISCORD_LINKED: AtomicBool = AtomicBool::new(false);
@@ -297,18 +298,204 @@ impl TcpConn {
     }
 }
 
+
+/// Seconds without any message before a relay guest is considered gone.
+const RELAY_PEER_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// In-memory mailbox between the game thread and a relay worker (or a test hub). Lines are
+/// co-op JSON lines; slots are server peer slots (1 = host, 2..=4 guests, 0 = broadcast).
+#[derive(Default)]
+pub struct RelayPipe {
+    inbox: Mutex<VecDeque<(u8, String)>>,
+    outbox: Mutex<VecDeque<(u8, String)>>,
+    closed: AtomicBool,
+}
+
+impl RelayPipe {
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self::default())
+    }
+
+    /// Queues inbound payload (one or more `\n`-separated lines) received from `from_slot`.
+    pub fn push_inbound(&self, from_slot: u8, payload: &str) {
+        if let Ok(mut q) = self.inbox.lock() {
+            for line in payload.lines() {
+                let line = line.trim();
+                if !line.is_empty() {
+                    q.push_back((from_slot, line.to_string()));
+                }
+            }
+        }
+    }
+
+    /// Drains lines the game wants to send, as `(to_slot, line)`.
+    pub fn take_outbound(&self) -> Vec<(u8, String)> {
+        self.outbox
+            .lock()
+            .map(|mut q| q.drain(..).collect())
+            .unwrap_or_default()
+    }
+
+    fn take_inbound(&self) -> Vec<(u8, String)> {
+        self.inbox
+            .lock()
+            .map(|mut q| q.drain(..).collect())
+            .unwrap_or_default()
+    }
+
+    fn push_outbound(&self, to_slot: u8, line: &str) -> bool {
+        if self.is_closed() {
+            return false;
+        }
+        if let Ok(mut q) = self.outbox.lock() {
+            q.push_back((to_slot, line.trim().to_string()));
+        }
+        true
+    }
+
+    pub fn close(&self) {
+        self.closed.store(true, Ordering::Relaxed);
+    }
+
+    pub fn is_closed(&self) -> bool {
+        self.closed.load(Ordering::Relaxed)
+    }
+}
+
+enum RelayRole {
+    /// Client side: every inbound line comes from the host.
+    Guest,
+    /// Host side: a virtual connection for one guest slot, fed by [`pump_relay_inbound`].
+    HostSlot {
+        slot: u8,
+        queue: VecDeque<String>,
+        last_seen: Instant,
+    },
+}
+
+struct RelayConn {
+    pipe: Arc<RelayPipe>,
+    role: RelayRole,
+}
+
+/// A line transport: direct TCP (LAN) or the server relay (internet, HTTP only).
+enum Conn {
+    Tcp(TcpConn),
+    Relay(RelayConn),
+}
+
+impl Conn {
+    fn drain_lines(&mut self) -> Result<Vec<String>, ()> {
+        match self {
+            Conn::Tcp(c) => c.drain_lines(),
+            Conn::Relay(r) => {
+                if r.pipe.is_closed() {
+                    return Err(());
+                }
+                match &mut r.role {
+                    RelayRole::Guest => Ok(r.pipe.take_inbound().into_iter().map(|(_, l)| l).collect()),
+                    RelayRole::HostSlot { queue, last_seen, .. } => {
+                        if queue.is_empty() {
+                            if last_seen.elapsed() > RELAY_PEER_TIMEOUT {
+                                return Err(());
+                            }
+                            return Ok(Vec::new());
+                        }
+                        Ok(queue.drain(..).collect())
+                    }
+                }
+            }
+        }
+    }
+
+    fn send_line(&mut self, line: &str) -> bool {
+        match self {
+            Conn::Tcp(c) => c.send_line(line),
+            Conn::Relay(r) => match &r.role {
+                RelayRole::Guest => r.pipe.push_outbound(1, line),
+                RelayRole::HostSlot { slot, .. } => r.pipe.push_outbound(*slot, line),
+            },
+        }
+    }
+
+    fn relay_slot(&self) -> Option<u8> {
+        match self {
+            Conn::Relay(RelayConn {
+                role: RelayRole::HostSlot { slot, .. },
+                ..
+            }) => Some(*slot),
+            _ => None,
+        }
+    }
+
+    fn relay_feed(&mut self, line: String) {
+        if let Conn::Relay(RelayConn {
+            role: RelayRole::HostSlot { queue, last_seen, .. },
+            ..
+        }) = self
+        {
+            *last_seen = Instant::now();
+            queue.push_back(line);
+        }
+    }
+}
+
+/// Routes inbound relay lines to per-slot virtual connections (creating them on first contact).
+fn pump_relay_inbound(host: &mut HostRuntime) {
+    let Some(pipe) = host.relay.clone() else {
+        return;
+    };
+    for (slot, line) in pipe.take_inbound() {
+        // A fresh Hello from a slot we already seated means that guest rejoined.
+        if matches!(decode_line::<CoopClientMsg>(&line), Ok(CoopClientMsg::Hello { .. })) {
+            let seated: Vec<PeerId> = host
+                .clients
+                .iter()
+                .filter(|(_, c)| c.relay_slot() == Some(slot))
+                .map(|(id, _)| *id)
+                .collect();
+            for id in seated {
+                host.clients.remove(&id);
+                host.session.leave_peer(id);
+                host.dirty = true;
+            }
+            host.pending.retain(|c| c.relay_slot() != Some(slot));
+        }
+        let existing = host
+            .clients
+            .values_mut()
+            .chain(host.pending.iter_mut())
+            .find(|c| c.relay_slot() == Some(slot));
+        if let Some(conn) = existing {
+            conn.relay_feed(line);
+        } else {
+            let mut conn = Conn::Relay(RelayConn {
+                pipe: pipe.clone(),
+                role: RelayRole::HostSlot {
+                    slot,
+                    queue: VecDeque::new(),
+                    last_seen: Instant::now(),
+                },
+            });
+            conn.relay_feed(line);
+            host.pending.push(conn);
+        }
+    }
+}
+
 struct HostRuntime {
-    listener: TcpListener,
+    listener: Option<TcpListener>,
+    relay: Option<Arc<RelayPipe>>,
     local_addr: SocketAddr,
     session: CoopSession,
-    pending: Vec<TcpConn>,
-    clients: BTreeMap<PeerId, TcpConn>,
+    pending: Vec<Conn>,
+    clients: BTreeMap<PeerId, Conn>,
     dirty: bool,
     last_broadcast: Instant,
 }
 
 struct ClientRuntime {
-    conn: TcpConn,
+    conn: Conn,
     local_peer_id: Option<PeerId>,
     snapshot: Option<CoopSnapshot>,
     connected: bool,
@@ -384,7 +571,8 @@ impl NetCoop {
         }
         Ok(Self {
             mode: CoopMode::Host(HostRuntime {
-                listener,
+                listener: Some(listener),
+                relay: None,
                 local_addr,
                 session,
                 pending: Vec::new(),
@@ -408,7 +596,7 @@ impl NetCoop {
         preferred: Option<PlayableCharacter>,
     ) -> Result<Self, Box<dyn Error>> {
         let stream = TcpStream::connect(server_addr)?;
-        let mut conn = TcpConn::new(stream)?;
+        let mut conn = Conn::Tcp(TcpConn::new(stream)?);
         let hello = CoopClientMsg::Hello {
             name: player_name,
             preferred_character: preferred,
@@ -427,6 +615,64 @@ impl NetCoop {
             last_synced_flags: BTreeSet::new(),
             last_status: Some(format!("Connected to {server_addr}")),
         })
+    }
+
+
+    /// Hosts a co-op world whose guests arrive through the server relay (no ports to open).
+    pub fn host_relay(pipe: Arc<RelayPipe>, host_name: String, unlock_now: bool) -> Self {
+        let mut session = CoopSession::with_world_config(
+            "World-1".to_string(),
+            buus_formats::coop::MAX_COOP_PLAYERS,
+            host_name,
+        );
+        if unlock_now {
+            session.set_prologue_complete(true);
+        }
+        Self {
+            mode: CoopMode::Host(HostRuntime {
+                listener: None,
+                relay: Some(pipe),
+                local_addr: SocketAddr::from(([0, 0, 0, 0], 0)),
+                session,
+                pending: Vec::new(),
+                clients: BTreeMap::new(),
+                dirty: false,
+                last_broadcast: Instant::now(),
+            }),
+            last_presence_sent: Instant::now(),
+            last_synced_flags: BTreeSet::new(),
+            last_status: Some("Hosting online co-op".to_string()),
+        }
+    }
+
+    /// Joins an online co-op room through the server relay.
+    pub fn join_relay(
+        pipe: Arc<RelayPipe>,
+        player_name: String,
+        preferred: Option<PlayableCharacter>,
+    ) -> Self {
+        let mut conn = Conn::Relay(RelayConn {
+            pipe,
+            role: RelayRole::Guest,
+        });
+        let hello = CoopClientMsg::Hello {
+            name: player_name,
+            preferred_character: preferred,
+        };
+        if let Ok(line) = encode_line(&hello) {
+            let _ = conn.send_line(&line);
+        }
+        Self {
+            mode: CoopMode::Client(ClientRuntime {
+                conn,
+                local_peer_id: None,
+                snapshot: None,
+                connected: true,
+            }),
+            last_presence_sent: Instant::now(),
+            last_synced_flags: BTreeSet::new(),
+            last_status: Some("Joined online co-op".to_string()),
+        }
     }
 
     /// Returns `true` when hosting or connected to a co-op session.
@@ -716,15 +962,18 @@ impl NetCoop {
 }
 
 fn poll_host(host: &mut HostRuntime, last_status: &mut Option<String>) {
-    loop {
-        match host.listener.accept() {
-            Ok((stream, _addr)) => {
-                if let Ok(conn) = TcpConn::new(stream) {
-                    host.pending.push(conn);
+    pump_relay_inbound(host);
+    if let Some(listener) = &host.listener {
+        loop {
+            match listener.accept() {
+                Ok((stream, _addr)) => {
+                    if let Ok(conn) = TcpConn::new(stream) {
+                        host.pending.push(Conn::Tcp(conn));
+                    }
                 }
+                Err(err) if err.kind() == ErrorKind::WouldBlock => break,
+                Err(_) => break,
             }
-            Err(err) if err.kind() == ErrorKind::WouldBlock => break,
-            Err(_) => break,
         }
     }
 
@@ -1431,6 +1680,113 @@ mod tests {
             .expect("claim released vegeta");
         pump(&mut [&mut host, &mut c2], 12);
         assert_eq!(c2.local_character(), Some(PlayableCharacter::Vegeta));
+    }
+
+
+    /// Test hub standing in for the server relay: moves lines between pipes by slot.
+    fn hub_pump(host: &Arc<RelayPipe>, guests: &[(u8, &Arc<RelayPipe>)]) {
+        for (to_slot, line) in host.take_outbound() {
+            for (slot, pipe) in guests {
+                if to_slot == 0 || to_slot == *slot {
+                    pipe.push_inbound(1, &line);
+                }
+            }
+        }
+        for (slot, pipe) in guests {
+            for (to_slot, line) in pipe.take_outbound() {
+                assert_eq!(to_slot, 1, "guests only talk to the host");
+                host.push_inbound(*slot, &line);
+            }
+        }
+    }
+
+    fn relay_pump(
+        host_pipe: &Arc<RelayPipe>,
+        guests: &[(u8, &Arc<RelayPipe>)],
+        nodes: &mut [&mut NetCoop],
+        rounds: usize,
+    ) {
+        for _ in 0..rounds {
+            hub_pump(host_pipe, guests);
+            for node in nodes.iter_mut() {
+                node.poll();
+            }
+        }
+    }
+
+    #[test]
+    fn relay_coop_matches_lan_rules_claims_flags_presence_and_rejoin() {
+        let hp = RelayPipe::new();
+        let g1 = RelayPipe::new();
+        let g2 = RelayPipe::new();
+        let mut host = NetCoop::host_relay(hp.clone(), "Host".to_string(), false);
+        let mut c1 = NetCoop::join_relay(g1.clone(), "FriendA".to_string(), Some(PlayableCharacter::Vegeta));
+        let mut c2 = NetCoop::join_relay(g2.clone(), "FriendB".to_string(), Some(PlayableCharacter::Gohan));
+        let guests = [(2u8, &g1), (3u8, &g2)];
+
+        relay_pump(&hp, &guests, &mut [&mut host, &mut c1, &mut c2], 6);
+        assert!(c1.local_peer_id().is_some(), "guest 1 welcomed over relay");
+        assert!(c2.local_peer_id().is_some(), "guest 2 welcomed over relay");
+        assert_ne!(c1.local_peer_id(), c2.local_peer_id());
+
+        // Prologue gating, exactly like LAN.
+        c1.request_claim_character(PlayableCharacter::Vegeta).expect("send claim");
+        relay_pump(&hp, &guests, &mut [&mut host, &mut c1, &mut c2], 6);
+        assert_eq!(c1.local_character(), None);
+
+        let mut host_flags = FlagSet::default();
+        host_flags.set(buus_formats::coop::PROLOGUE_COMPLETE_FLAG).expect("flag");
+        host.sync_flags_with_field(&mut host_flags);
+        relay_pump(&hp, &guests, &mut [&mut host, &mut c1, &mut c2], 8);
+        let mut c1_flags = FlagSet::default();
+        c1.sync_flags_with_field(&mut c1_flags);
+        assert_eq!(c1_flags.get(buus_formats::coop::PROLOGUE_COMPLETE_FLAG), Some(true));
+
+        c1.request_claim_character(PlayableCharacter::Vegeta).unwrap();
+        relay_pump(&hp, &guests, &mut [&mut host, &mut c1, &mut c2], 8);
+        assert_eq!(c1.local_character(), Some(PlayableCharacter::Vegeta));
+        c2.request_claim_character(PlayableCharacter::Vegeta).unwrap();
+        relay_pump(&hp, &guests, &mut [&mut host, &mut c1, &mut c2], 8);
+        assert_eq!(c2.local_character(), None, "duplicate claim rejected");
+
+        // Presence reaches the host over the relay.
+        let west_city = MapLocation::new(4, 1, 0);
+        c1.last_presence_sent = Instant::now() - PRESENCE_SEND_INTERVAL;
+        c1.push_local_presence(west_city, 140, 130, 2, 85, 100, 11, false);
+        host.push_local_presence(west_city, 100, 120, 1, 90, 100, 10, false);
+        relay_pump(&hp, &guests, &mut [&mut host, &mut c1, &mut c2], 8);
+        assert_eq!(host.remote_peers_on_map(west_city).len(), 1);
+
+        // Guest 1 rejoins on the same slot with a new connection: old seat is replaced.
+        drop(c1);
+        let g1b = RelayPipe::new();
+        let mut c1b = NetCoop::join_relay(g1b.clone(), "FriendA".to_string(), Some(PlayableCharacter::Vegeta));
+        let guests = [(2u8, &g1b), (3u8, &g2)];
+        relay_pump(&hp, &guests, &mut [&mut host, &mut c1b, &mut c2], 8);
+        assert!(c1b.local_peer_id().is_some(), "rejoin welcomed");
+    }
+
+    #[test]
+    fn relay_guest_goes_silent_and_is_dropped_after_timeout() {
+        let hp = RelayPipe::new();
+        let g1 = RelayPipe::new();
+        let mut host = NetCoop::host_relay(hp.clone(), "Host".to_string(), true);
+        let mut c1 = NetCoop::join_relay(g1.clone(), "A".to_string(), Some(PlayableCharacter::Vegeta));
+        let guests = [(2u8, &g1)];
+        relay_pump(&hp, &guests, &mut [&mut host, &mut c1], 6);
+        assert!(c1.local_peer_id().is_some());
+        // Age the virtual connection past the timeout and poll: seat is released.
+        if let CoopMode::Host(h) = &mut host.mode {
+            for c in h.clients.values_mut() {
+                if let Conn::Relay(RelayConn { role: RelayRole::HostSlot { last_seen, .. }, .. }) = c {
+                    *last_seen = Instant::now() - RELAY_PEER_TIMEOUT - Duration::from_secs(1);
+                }
+            }
+        }
+        host.poll();
+        if let CoopMode::Host(h) = &host.mode {
+            assert!(h.clients.is_empty(), "silent guest dropped");
+        }
     }
 
     #[test]

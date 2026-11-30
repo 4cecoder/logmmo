@@ -135,6 +135,21 @@ pub struct CoopRelay {
     pub created_at: Timestamp,
 }
 
+/// One-time code that lets the website (already Discord-verified) hand sign-in to the game app
+/// on the same person's device. Private table: only the owner can read their own code (view).
+#[table(accessor = device_link)]
+#[derive(Clone, Debug)]
+pub struct DeviceLink {
+    #[primary_key]
+    pub code: String,
+    #[index(btree)]
+    pub discord_id: String,
+    pub username: String,
+    pub global_name: String,
+    pub avatar: String,
+    pub expires_at: Timestamp,
+}
+
 #[table(accessor = player_profile)]
 #[derive(Clone, Debug)]
 pub struct PlayerProfile {
@@ -245,6 +260,12 @@ pub struct CoopInboxMessage {
     pub from_slot: u8,
     pub to_slot: u8,
     pub payload: String,
+}
+
+#[derive(SpacetimeType, Clone, Debug, PartialEq, Eq)]
+pub struct DeviceLinkCode {
+    pub code: String,
+    pub expires_at: Timestamp,
 }
 
 #[derive(SpacetimeType, Clone, Debug, PartialEq, Eq)]
@@ -637,6 +658,76 @@ pub fn update_profile_cosmetics(
     Ok(())
 }
 
+const LINK_TTL_MICROS: i64 = 300_000_000;
+const LINK_CODE_LEN: usize = 8;
+
+/// Website side: mints a 5 minute, single-use code for the caller's Discord account.
+#[reducer]
+pub fn create_device_link(ctx: &ReducerContext) -> Result<(), String> {
+    let session = require_verified_session(ctx)?;
+    let old: Vec<String> = ctx
+        .db
+        .device_link()
+        .discord_id()
+        .filter(&session.discord_id)
+        .map(|l| l.code)
+        .collect();
+    for code in old {
+        ctx.db.device_link().code().delete(&code);
+    }
+    const ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let mut code = String::with_capacity(LINK_CODE_LEN);
+    for _ in 0..LINK_CODE_LEN {
+        let idx = ctx.rng().gen_range(0..ALPHABET.len());
+        code.push(ALPHABET[idx] as char);
+    }
+    ctx.db.device_link().insert(DeviceLink {
+        code,
+        discord_id: session.discord_id,
+        username: session.username,
+        global_name: session.global_name,
+        avatar: session.avatar,
+        expires_at: ctx.timestamp + TimeDuration::from_micros(LINK_TTL_MICROS),
+    });
+    Ok(())
+}
+
+/// App side: redeems a code and binds THIS app identity to the same Discord account.
+/// No OAuth code is reused, so web-to-app and web-to-desktop handoff cannot fail on a spent code.
+#[reducer]
+pub fn claim_device_link(ctx: &ReducerContext, code: String) -> Result<(), String> {
+    let code = code.trim().to_ascii_uppercase();
+    if code.len() != LINK_CODE_LEN || !code.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        return Err("Invalid link code".into());
+    }
+    let link = ctx
+        .db
+        .device_link()
+        .code()
+        .find(&code)
+        .ok_or_else(|| "Link code not found or already used".to_string())?;
+    // single use, even when expired
+    ctx.db.device_link().code().delete(&code);
+    if ctx.timestamp > link.expires_at {
+        return Err("Link code expired, create a new one".into());
+    }
+    let row = VerifiedSession {
+        identity: ctx.sender(),
+        discord_id: link.discord_id,
+        username: link.username,
+        global_name: link.global_name,
+        avatar: link.avatar,
+        verified_at: ctx.timestamp,
+    };
+    if ctx.db.verified_session().identity().find(ctx.sender()).is_some() {
+        ctx.db.verified_session().identity().update(row.clone());
+    } else {
+        ctx.db.verified_session().insert(row.clone());
+    }
+    let _ = ensure_player_profile(ctx, &row);
+    Ok(())
+}
+
 #[reducer]
 pub fn host_coop_room(
     ctx: &ReducerContext,
@@ -979,6 +1070,21 @@ pub fn public_coop_rooms(ctx: &AnonymousViewContext) -> Vec<PublicCoopRoomSummar
             created_at: r.created_at,
         })
         .collect()
+}
+
+/// The caller's current link code (clients check `expires_at`).
+#[view(accessor = my_device_link, public)]
+pub fn my_device_link(ctx: &ViewContext) -> Option<DeviceLinkCode> {
+    let session = ctx.db.verified_session().identity().find(ctx.sender())?;
+    ctx.db
+        .device_link()
+        .discord_id()
+        .filter(&session.discord_id)
+        .max_by_key(|l| l.expires_at)
+        .map(|l| DeviceLinkCode {
+            code: l.code,
+            expires_at: l.expires_at,
+        })
 }
 
 /// Per-member relay inbox (poll with `WHERE seq > N`). Only the caller's room and slot.

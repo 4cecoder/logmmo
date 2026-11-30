@@ -3584,6 +3584,7 @@ dependencies = [
 name = "logmmo-online"
 version = "0.1.0-alpha.12"
 dependencies = [
+ "logmmo-discord",
  "serde",
  "serde_json",
  "ureq",

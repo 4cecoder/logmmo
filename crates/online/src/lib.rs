@@ -3,6 +3,8 @@
 
 use std::fmt;
 
+pub mod auth;
+
 pub const DEFAULT_GATEWAY: &str = "https://logmmo-gw.seridian.dev";
 pub const DEFAULT_DATABASE: &str = "logmmo";
 
@@ -36,6 +38,60 @@ pub struct InboxMessage {
     pub from_slot: u8,
     pub to_slot: u8,
     pub payload: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CloudSave {
+    pub revision: u64,
+    pub eeprom: Vec<u8>,
+    pub device_label: String,
+}
+
+fn decode_hex(h: &str) -> Vec<u8> {
+    let h = h.trim_start_matches("0x");
+    (0..h.len() / 2)
+        .filter_map(|i| u8::from_str_radix(&h[i * 2..i * 2 + 2], 16).ok())
+        .collect()
+}
+
+/// The app's persistent server identity (stored in the app data dir, never in the cloud).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredSession {
+    pub identity: String,
+    pub token: String,
+    pub discord_verified: bool,
+    pub display_name: String,
+}
+
+impl StoredSession {
+    pub fn load(path: &std::path::Path) -> Option<Self> {
+        let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+        Some(Self {
+            identity: v.get("identity")?.as_str()?.to_string(),
+            token: v.get("token")?.as_str()?.to_string(),
+            discord_verified: v.get("discord_verified").and_then(|b| b.as_bool()).unwrap_or(false),
+            display_name: v.get("display_name").and_then(|s| s.as_str()).unwrap_or("").to_string(),
+        })
+    }
+
+    pub fn save(&self, path: &std::path::Path) -> std::io::Result<()> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let body = serde_json::json!({
+            "identity": self.identity,
+            "token": self.token,
+            "discord_verified": self.discord_verified,
+            "display_name": self.display_name,
+        });
+        std::fs::write(path, body.to_string())?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+        }
+        Ok(())
+    }
 }
 
 pub struct Client {
@@ -138,12 +194,101 @@ impl Client {
     }
 
     pub fn call(&self, reducer: &str, args: serde_json::Value) -> Result<(), OnlineError> {
+        self.call_text(reducer, args).map(|_| ())
+    }
+
+    /// Calls a reducer or procedure and returns the raw response body (procedures return JSON).
+    pub fn call_text(&self, reducer: &str, args: serde_json::Value) -> Result<String, OnlineError> {
         self.agent
             .post(&format!("{}/v1/database/{}/call/{reducer}", self.base, self.db))
             .set("Authorization", &format!("Bearer {}", self.token))
             .send_json(args)
-            .map_err(map_err)?;
-        Ok(())
+            .map_err(map_err)?
+            .into_string()
+            .map_err(|e| OnlineError::Parse(e.to_string()))
+    }
+
+    /// Completes Discord OAuth2 PKCE verification server-side under THIS app's identity.
+    /// Returns the Discord display name on success.
+    pub fn verify_discord(
+        &self,
+        code: &str,
+        code_verifier: &str,
+        redirect_uri: &str,
+    ) -> Result<String, OnlineError> {
+        let body = self.call_text(
+            "verify_discord_oauth",
+            serde_json::json!([code, code_verifier, redirect_uri]),
+        )?;
+        let v: serde_json::Value =
+            serde_json::from_str(&body).map_err(|e| OnlineError::Parse(e.to_string()))?;
+        // The procedure returns the profile as either a JSON object or a positional array.
+        let name = v
+            .get("global_name")
+            .or_else(|| v.get("username"))
+            .and_then(|n| n.as_str())
+            .or_else(|| v.get(2).and_then(|n| n.as_str()))
+            .or_else(|| v.get(1).and_then(|n| n.as_str()))
+            .unwrap_or("Z-Fighter");
+        Ok(name.to_string())
+    }
+
+    /// True once the server has bound this identity to a Discord account.
+    pub fn is_verified(&self) -> Result<bool, OnlineError> {
+        Ok(!self.sql_authed("SELECT * FROM my_profile")?.is_empty())
+    }
+
+    /// Uploads the 8 KiB save image. `expected_revision` is the revision this device last saw
+    /// (0 for the first upload); the server rejects stale writes so a stale device cannot wipe
+    /// newer progress.
+    pub fn upload_cloud_save(
+        &self,
+        eeprom: &[u8],
+        device_label: &str,
+        client_version: &str,
+        expected_revision: u64,
+    ) -> Result<(), OnlineError> {
+        self.call(
+            "upload_cloud_save",
+            serde_json::json!([eeprom, device_label, client_version, expected_revision]),
+        )
+    }
+
+    /// Website/verified side: mints a 5 minute single-use code and returns it.
+    pub fn create_device_link(&self) -> Result<String, OnlineError> {
+        self.call("create_device_link", serde_json::json!([]))?;
+        let rows = self.sql_authed("SELECT * FROM my_device_link")?;
+        rows.first()
+            .and_then(|r| r.first())
+            .and_then(|c| c.as_str())
+            .map(str::to_string)
+            .ok_or_else(|| OnlineError::Server("no link code returned".into()))
+    }
+
+    /// App side: redeems a link code so this app identity becomes the same Discord account.
+    pub fn claim_device_link(&self, code: &str) -> Result<(), OnlineError> {
+        self.call("claim_device_link", serde_json::json!([code]))
+    }
+
+    /// The caller's cloud save, if any.
+    pub fn my_cloud_save(&self) -> Result<Option<CloudSave>, OnlineError> {
+        let rows = self.sql_authed("SELECT * FROM my_cloud_save")?;
+        let Some(r) = rows.into_iter().next() else {
+            return Ok(None);
+        };
+        let bytes = match r.get(1) {
+            Some(serde_json::Value::Array(a)) => a
+                .iter()
+                .map(|n| n.as_u64().unwrap_or(0) as u8)
+                .collect::<Vec<u8>>(),
+            Some(serde_json::Value::String(h)) => decode_hex(h),
+            _ => Vec::new(),
+        };
+        Ok(Some(CloudSave {
+            revision: r.get(2).and_then(|v| v.as_u64()).unwrap_or(0),
+            eeprom: bytes,
+            device_label: r.get(4).and_then(|v| v.as_str()).unwrap_or_default().to_string(),
+        }))
     }
 
     pub fn public_rooms(&self) -> Result<Vec<RoomSummary>, OnlineError> {
