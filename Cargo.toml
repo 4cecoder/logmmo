@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/formats", "crates/discord", "crates/tools", "crates/game", "crates/android-jni", "crates/wasm"]
+members = ["crates/formats", "crates/discord", "crates/tools", "crates/game", "crates/android-jni", "crates/wasm", "crates/online"]
 # Plain `cargo build` / `cargo test` stay off Bevy. Build the game with `-p buus-fury-pc`, and
 # check everything with `--workspace`.
 default-members = ["crates/formats", "crates/discord", "crates/tools", "crates/wasm"]

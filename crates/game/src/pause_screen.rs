@@ -104,8 +104,9 @@ const EQUIP_SLOT_Y0: i32 = 60;
 const EQUIP_SLOT_H: i32 = 28;
 const EQUIP_SLOT_PITCH: i32 = 34;
 
+#[cfg(test)]
 const OPT_ROW_Y0: i32 = 60;
-const OPT_ROW_H: i32 = 24;
+#[cfg(test)]
 const OPT_ROW_PITCH: i32 = 28;
 const OPT_BAR_X: i32 = 254;
 const OPT_BAR_W: i32 = 120;

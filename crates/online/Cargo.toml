@@ -1,0 +1,10 @@
+[package]
+name = "logmmo-online"
+version.workspace = true
+edition.workspace = true
+description = "HTTP client for LogMMO online co-op (identity, rooms, relay) through the public gateway."
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+ureq = { version = "2", features = ["json"] }

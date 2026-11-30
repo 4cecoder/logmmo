@@ -8,6 +8,10 @@ edition = "2021"
 [lib]
 crate-type = ["cdylib"]
 
+[features]
+# TEST DATABASES ONLY (logmmo-test). Never enable for the production `logmmo` database.
+devtest = []
+
 [dependencies]
 log = "0.4"
 serde = { version = "1", features = ["derive"] }

@@ -1550,3 +1550,23 @@ mod tests {
         assert!(pub_rooms.is_empty(), "private room must not appear in public filter");
     }
 }
+
+/// Test-only: fakes a Discord-verified session so integration tests can run without OAuth.
+/// Compiled out unless built with `--features devtest` (only the `logmmo-test` database).
+#[cfg(feature = "devtest")]
+#[reducer]
+pub fn dev_fake_verify(ctx: &ReducerContext, discord_id: String, name: String) {
+    let row = VerifiedSession {
+        identity: ctx.sender(),
+        discord_id,
+        username: name.clone(),
+        global_name: name,
+        avatar: String::new(),
+        verified_at: ctx.timestamp,
+    };
+    if ctx.db.verified_session().identity().find(ctx.sender()).is_some() {
+        ctx.db.verified_session().identity().update(row);
+    } else {
+        ctx.db.verified_session().insert(row);
+    }
+}
