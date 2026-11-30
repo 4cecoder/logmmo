@@ -3198,6 +3198,27 @@ impl FieldScene {
         (cx, cy)
     }
 
+    /// The field's stage size in pixels (`map dimensions plus one GBA viewport`), matching the
+    /// world size `widescreen_camera_pixels` centers on. A stage smaller than the active viewport
+    /// cannot fill it, so cutscenes mask everything outside the native 240x160 frame instead
+    /// (`ANDROID-1795908265`).
+    pub(crate) fn stage_size_pixels(&self) -> (i32, i32) {
+        self.bundle
+            .map(self.key.group, self.key.area_id, self.key.selector)
+            .map(|m| {
+                (
+                    i32::from(m.descriptor.dimensions_raw[0])
+                        + i32::try_from(FRAME_WIDTH).unwrap_or(240),
+                    i32::from(m.descriptor.dimensions_raw[1])
+                        + i32::try_from(FRAME_HEIGHT).unwrap_or(160),
+                )
+            })
+            .unwrap_or((
+                i32::try_from(FRAME_WIDTH).unwrap_or(240),
+                i32::try_from(FRAME_HEIGHT).unwrap_or(160),
+            ))
+    }
+
     /// Composes a true PC widescreen RGBA frame of size `viewport.width x viewport.height`.
     #[allow(clippy::type_complexity)]
     pub(crate) fn compose_viewport(

@@ -704,6 +704,39 @@ pub(crate) fn advance(
     (true, effects)
 }
 
+/// Composes the cutscene's base frame for `viewport`. A stage smaller than the viewport cannot
+/// fill it (the prelude stages are exactly 240x160): composing wide would wrap BG tiles above the
+/// stage and leak the off-stage fill color to its right (`ANDROID-1795908265`). Such frames compose
+/// the native GBA viewport with solid black outside the 240x160 stage, anchored bottom-center like
+/// the dialogue overlay. Stages that can fill the viewport keep the widescreen composition.
+fn compose_cutscene_base(
+    field: &FieldScene,
+    viewport: buus_formats::field_camera::FieldViewport,
+) -> Result<Vec<u8>, Box<dyn Error>> {
+    let (map_w, map_h) = field.stage_size_pixels();
+    let stage_fills_viewport = i32::try_from(viewport.width).unwrap_or(240) <= map_w
+        && i32::try_from(viewport.height).unwrap_or(160) <= map_h;
+    if stage_fills_viewport {
+        return field.compose_viewport(viewport).map(|(frame, _)| frame);
+    }
+    let (stage, _) = field.compose_viewport(buus_formats::field_camera::GBA_VIEWPORT)?;
+    let vw = usize::try_from(viewport.width).unwrap_or(FRAME_WIDTH);
+    let vh = usize::try_from(viewport.height).unwrap_or(FRAME_HEIGHT);
+    let stage_x = vw.saturating_sub(FRAME_WIDTH) / 2;
+    let stage_y = vh.saturating_sub(FRAME_HEIGHT);
+    let mut masked = vec![0, 0, 0, 255].repeat(vw * vh);
+    for sy in 0..FRAME_HEIGHT {
+        let dy = stage_y + sy;
+        if dy >= vh || stage_x + FRAME_WIDTH > vw {
+            continue;
+        }
+        let dst = (dy * vw + stage_x) * 4;
+        let src = sy * FRAME_WIDTH * 4;
+        masked[dst..dst + FRAME_WIDTH * 4].copy_from_slice(&stage[src..src + FRAME_WIDTH * 4]);
+    }
+    Ok(masked)
+}
+
 pub fn render_cutscene(
     flow: Res<CutsceneFlow>,
     field: Res<FieldScene>,
@@ -760,7 +793,7 @@ pub fn render_cutscene(
             .map_or(buus_formats::field_camera::WIDESCREEN_16_9_VIEWPORT, |d| {
                 d.viewport
             });
-        let (mut base, _) = match field.compose_viewport(vp) {
+        let mut base = match compose_cutscene_base(&field, vp) {
             Ok(rendered) => rendered,
             Err(error) => {
                 eprintln!("cutscene: {error}");
@@ -1426,14 +1459,15 @@ pub fn wrap(font: &Font, line: &str, width: u32) -> Vec<String> {
 mod tests {
     use super::{
         CutsceneFlow, Fade, OPENING_FADE_TICK, OPENING_FADE_TICKS, OPENING_SEQUENCE, advance,
-        dim_frame, draw_choice, draw_shop, wrap,
+        compose_cutscene_base, dim_frame, draw_choice, draw_shop, wrap,
     };
     use crate::field_screen::FieldScene;
     use crate::game_text::GameText;
     use crate::menu_screen::RGBA_TEXT;
     use buus_formats::choice::{ChoiceMenu, split_lines};
     use buus_formats::combat::CombatTables;
-    use buus_formats::field_view::FIELD_ENTRY_MAP;
+    use buus_formats::field_camera::WIDESCREEN_16_9_VIEWPORT;
+    use buus_formats::field_view::{FIELD_ENTRY_MAP, MapKey};
     use buus_formats::game_state::GameState;
     use buus_formats::gba::{FRAME_HEIGHT, FRAME_WIDTH};
     use buus_formats::input::{GameButton, GameInput};
@@ -1522,6 +1556,66 @@ mod tests {
             .get(&57)
             .cloned()
             .expect("the Goku portrait is extracted")
+    }
+
+    #[test]
+    fn a_stage_smaller_than_the_viewport_masks_black_outside_the_gba_frame() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets");
+        // The prelude stages are exactly 240x160, so any map whose stage cannot fill 426x240
+        // exercises the same masked path as the prologue narrative cutscenes
+        // (`ANDROID-1795908265`).
+        let key = MapKey {
+            group: 1,
+            area_id: 15,
+            selector: 1,
+        };
+        let field = FieldScene::load_map(&assets, key).expect("map (1, 15) loads");
+        let (map_w, map_h) = field.stage_size_pixels();
+        assert!(
+            map_w < i32::try_from(WIDESCREEN_16_9_VIEWPORT.width).unwrap_or(426)
+                || map_h < i32::try_from(WIDESCREEN_16_9_VIEWPORT.height).unwrap_or(240),
+            "map (1, 15) must be smaller than the 16:9 viewport for this test: {map_w}x{map_h}"
+        );
+        let frame = compose_cutscene_base(&field, WIDESCREEN_16_9_VIEWPORT)
+            .expect("the masked base composes");
+        let vw = usize::try_from(WIDESCREEN_16_9_VIEWPORT.width).expect("the width fits");
+        let vh = usize::try_from(WIDESCREEN_16_9_VIEWPORT.height).expect("the height fits");
+        assert_eq!(frame.len(), vw * vh * 4, "the output keeps the viewport size");
+        let pixels = frame.as_chunks::<4>().0;
+        // Every sampled pixel outside the stage (top band and side bars) is solid black.
+        for (x, y) in [
+            (0usize, 0usize),
+            (vw - 1, 0),
+            (0, 1),
+            (vw - 1, 1),
+            (0, (vh - FRAME_HEIGHT) / 2),
+            (vw - 1, (vh - FRAME_HEIGHT) / 2),
+        ] {
+            assert_eq!(
+                pixels[y * vw + x],
+                [0u8, 0, 0, 255],
+                "the pixel ({x}, {y}) outside the stage is solid black"
+            );
+        }
+        // The stage sits bottom-center and pastes the native GBA composition unchanged.
+        let (stage, _) = field
+            .compose_viewport(buus_formats::field_camera::GBA_VIEWPORT)
+            .expect("the GBA frame composes");
+        let stage_pixels = stage.as_chunks::<4>().0;
+        let stage_x = (vw - FRAME_WIDTH) / 2;
+        let stage_y = vh - FRAME_HEIGHT;
+        let mut sampled_rows = 0;
+        for sy in (0..FRAME_HEIGHT).step_by(7) {
+            for sx in (0..FRAME_WIDTH).step_by(11) {
+                assert_eq!(
+                    pixels[(stage_y + sy) * vw + stage_x + sx],
+                    stage_pixels[sy * FRAME_WIDTH + sx],
+                    "the stage pixel ({sx}, {sy}) is pasted unchanged"
+                );
+            }
+            sampled_rows += 1;
+        }
+        assert!(sampled_rows > 20, "the stage comparison covered rows");
     }
 
     #[test]

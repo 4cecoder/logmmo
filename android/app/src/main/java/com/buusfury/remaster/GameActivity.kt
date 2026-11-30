@@ -135,11 +135,6 @@ class GameActivity : ComponentActivity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        syncDiscordAuthGate()
-    }
-
     private fun syncDiscordAuthGate() {
         val handoff = File(filesDir, "handoff.json")
         val linked = runCatching {
@@ -773,6 +768,7 @@ class GameActivity : ComponentActivity() {
         super.onResume()
         hideSystemBars()
         audioEngine?.resume()
+        syncDiscordAuthGate()
     }
 
     override fun onDestroy() {
