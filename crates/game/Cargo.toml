@@ -8,6 +8,7 @@ edition.workspace = true
 bevy.workspace = true
 buus-formats.workspace = true
 logmmo-discord.workspace = true
+logmmo-online.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 

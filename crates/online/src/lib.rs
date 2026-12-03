@@ -319,6 +319,14 @@ impl Client {
     pub fn leave_room(&self) -> Result<(), OnlineError> {
         self.call("leave_coop_room", serde_json::json!([]))
     }
+    pub fn active_room_code(&self) -> Result<Option<String>, OnlineError> {
+        let rows = self.sql_authed("SELECT * FROM my_active_room")?;
+        Ok(rows
+            .first()
+            .and_then(|r| r.first())
+            .and_then(|v| v.as_str())
+            .map(str::to_string))
+    }
     pub fn reap(&self) -> Result<(), OnlineError> {
         self.call("reap_stale_rooms", serde_json::json!([]))
     }

@@ -291,6 +291,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         } else {
             NetCoop::offline()
         };
+        buus_fury_pc::online_coop::spawn_session_probe();
         let qa_server = match qa_control_addr {
             Some(addr) => QaControlServer::bind(&addr)?,
             None => QaControlServer::default(),
@@ -435,14 +436,16 @@ fn setup_audio(mut commands: Commands, asset_server: Res<AssetServer>, path: Res
 }
 
 fn setup_game(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
+    let w = buus_formats::field_camera::WIDESCREEN_16_9_VIEWPORT.width;
+    let h = buus_formats::field_camera::WIDESCREEN_16_9_VIEWPORT.height;
     let image = Image::new(
         Extent3d {
-            width: FRAME_WIDTH as u32,
-            height: FRAME_HEIGHT as u32,
+            width: w,
+            height: h,
             depth_or_array_layers: 1,
         },
         TextureDimension::D2,
-        vec![0; FRAME_WIDTH * FRAME_HEIGHT * 4],
+        vec![0; (w * h * 4) as usize],
         TextureFormat::Rgba8UnormSrgb,
         RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
     );

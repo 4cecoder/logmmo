@@ -31,6 +31,7 @@ pub mod launcher_config;
 pub mod menu_screen;
 pub mod minigame_screen;
 pub mod net_coop;
+pub mod online_coop;
 pub mod pause_screen;
 pub mod player_input;
 pub mod qa_control;

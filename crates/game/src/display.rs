@@ -242,7 +242,9 @@ pub fn fit_camera_to_window(
         ));
     let fit_scale = ((frame_w * SPRITE_SCALE) / win_w).max((frame_h * SPRITE_SCALE) / win_h);
     for mut projection in &mut cameras {
-        if let Projection::Orthographic(ortho) = &mut *projection {
+        if let Projection::Orthographic(ortho) = &mut *projection
+            && (ortho.scale - fit_scale).abs() > 1e-4
+        {
             ortho.scale = fit_scale;
         }
     }

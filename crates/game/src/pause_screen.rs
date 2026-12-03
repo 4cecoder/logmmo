@@ -688,32 +688,46 @@ pub fn handle_pause_tap(menu: &mut PauseMenu, gx: i32, gy: i32) -> PauseOutcome 
                     (2, 2) => return PauseOutcome::Credits,
                     (2, 3) => return PauseOutcome::Sleep,
                     (3, 0) => {
-                        if !crate::net_coop::is_discord_linked() {
-                            crate::net_coop::request_coop_discord_auth();
-                        } else {
-                            crate::net_coop::enqueue_coop_command(crate::net_coop::CoopUiCommand::Host {
-                                name: "Host".to_string(),
-                            });
-                        }
+                        crate::net_coop::enqueue_coop_command(crate::net_coop::CoopUiCommand::Host {
+                            name: "Host".to_string(),
+                        });
                     }
                     (3, 1) => {
-                        if !crate::net_coop::is_discord_linked() {
-                            crate::net_coop::request_coop_discord_auth();
-                        } else {
-                            let target = std::env::var("LOGMMO_COOP_HOST")
-                                .ok()
-                                .filter(|s| !s.trim().is_empty())
-                                .or_else(crate::net_coop::discovered_lan_host)
-                                .unwrap_or_else(|| {
-                                    format!("127.0.0.1:{}", buus_formats::coop::DEFAULT_COOP_PORT)
-                                });
-                            crate::net_coop::enqueue_coop_command(crate::net_coop::CoopUiCommand::Join {
-                                addr: target,
-                                name: "Z-Fighter".to_string(),
+                        let target = std::env::var("LOGMMO_COOP_HOST")
+                            .ok()
+                            .filter(|s| !s.trim().is_empty())
+                            .or_else(crate::net_coop::discovered_lan_host)
+                            .unwrap_or_else(|| {
+                                format!("127.0.0.1:{}", buus_formats::coop::DEFAULT_COOP_PORT)
                             });
-                        }
+                        crate::net_coop::enqueue_coop_command(crate::net_coop::CoopUiCommand::Join {
+                            addr: target,
+                            name: "Z-Fighter".to_string(),
+                        });
                     }
                     (3, 2) => {
+                        let room_code = std::env::var("LOGMMO_ROOM_CODE")
+                            .ok()
+                            .map(|s| s.trim().to_string())
+                            .filter(|s| !s.is_empty());
+                        if let Some(code) = room_code
+                            && crate::net_coop::is_discord_linked()
+                        {
+                            crate::net_coop::enqueue_coop_command(
+                                crate::net_coop::CoopUiCommand::JoinOnline {
+                                    code: Some(code),
+                                    name: "Z-Fighter".to_string(),
+                                },
+                            );
+                        } else {
+                            crate::net_coop::enqueue_coop_command(
+                                crate::net_coop::CoopUiCommand::AutoOnline {
+                                    name: "Co-Op World".to_string(),
+                                },
+                            );
+                        }
+                    }
+                    (3, 3) => {
                         crate::net_coop::enqueue_coop_command(
                             crate::net_coop::CoopUiCommand::Disconnect,
                         );
@@ -2166,7 +2180,7 @@ fn draw_options_panel(
     let labels: &[&str] = match rem.page {
         1 => &["TOUCH HUD", "FLOAT STICK", "OPACITY", "HAPTICS"],
         2 => &["SHOW FPS", "AUTO UPDATE", "CREDITS", "SLEEP MODE"],
-        3 => &["HOST LAN", "JOIN LAN", "DISCONNECT", "STATUS"],
+        3 => &["HOST LAN", "JOIN LAN", "ONLINE CO-OP", "DISCONNECT"],
         _ => &["SFX VOL", "MUSIC VOL", "TEXT SPD"],
     };
 
@@ -2412,17 +2426,22 @@ fn draw_options_panel(
                 );
             }
             (3, 2) => {
+                let label = if crate::net_coop::is_discord_linked() {
+                    "AUTO JOIN/HOST >"
+                } else {
+                    "LINK DISCORD >"
+                };
                 draw_in_box(
                     frame,
                     vw,
                     vh,
                     &text.small,
-                    "SOLO >",
+                    label,
                     CONTENT_X + CONTENT_W - 10,
                     ry,
                     OPT_PAGE_ROW_H,
                     ALIGN_RIGHT,
-                    [255, 168, 168, 255],
+                    [110, 240, 255, 255],
                 );
             }
             (3, 3) => {

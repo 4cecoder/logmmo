@@ -494,11 +494,27 @@ struct HostRuntime {
     last_broadcast: Instant,
 }
 
+impl Drop for HostRuntime {
+    fn drop(&mut self) {
+        if let Some(ref pipe) = self.relay {
+            pipe.close();
+        }
+    }
+}
+
 struct ClientRuntime {
     conn: Conn,
     local_peer_id: Option<PeerId>,
     snapshot: Option<CoopSnapshot>,
     connected: bool,
+}
+
+impl Drop for ClientRuntime {
+    fn drop(&mut self) {
+        if let Conn::Relay(ref r) = self.conn {
+            r.pipe.close();
+        }
+    }
 }
 
 enum CoopMode {
@@ -1185,6 +1201,9 @@ pub const COOP_DISCOVERY_PORT: u16 = 19478;
 pub enum CoopUiCommand {
     Host { name: String },
     Join { addr: String, name: String },
+    HostOnline { name: String },
+    JoinOnline { code: Option<String>, name: String },
+    AutoOnline { name: String },
     Disconnect,
 }
 
@@ -1197,7 +1216,7 @@ static DISCOVERED_LAN_HOST: std::sync::OnceLock<std::sync::Mutex<Option<String>>
 static DISCOVERY_STARTED: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
-fn set_coop_status_text(text: impl Into<String>) {
+pub(crate) fn set_coop_status_text(text: impl Into<String>) {
     if let Ok(mut guard) = COOP_STATUS_TEXT
         .get_or_init(|| std::sync::Mutex::new("OFFLINE".to_string()))
         .lock()
@@ -1315,6 +1334,19 @@ pub fn tick_net_coop(
                     set_coop_status_text("NO HOST FOUND".to_string());
                 }
             },
+            CoopUiCommand::HostOnline { name } => {
+                let pipe = RelayPipe::new();
+                crate::online_coop::spawn_relay_host(Arc::clone(&pipe), name.clone());
+                *coop = NetCoop::host_relay(pipe, name, true);
+            }
+            CoopUiCommand::JoinOnline { code, name } => {
+                let pipe = RelayPipe::new();
+                crate::online_coop::spawn_relay_join(Arc::clone(&pipe), code);
+                *coop = NetCoop::join_relay(pipe, name, None);
+            }
+            CoopUiCommand::AutoOnline { name } => {
+                crate::online_coop::request_auto_online(name);
+            }
             CoopUiCommand::Disconnect => {
                 *coop = NetCoop::offline();
                 set_coop_status_text("OFFLINE");
@@ -1325,17 +1357,29 @@ pub fn tick_net_coop(
         return;
     }
     if let CoopMode::Host(ref host) = coop.mode {
-        if host.last_broadcast.elapsed() >= Duration::from_millis(900) {
-            broadcast_lan_host_beacon(host.local_addr.port(), "Host");
-        }
         let count = host.clients.len() + 1;
-        set_coop_status_text(format!("HOST :{} ({count}P)", host.local_addr.port()));
+        if host.listener.is_some() {
+            if host.last_broadcast.elapsed() >= Duration::from_millis(900) {
+                broadcast_lan_host_beacon(host.local_addr.port(), "Host");
+            }
+            set_coop_status_text(format!("HOST :{} ({count}P)", host.local_addr.port()));
+        } else {
+            let label = crate::online_coop::online_room_code()
+                .unwrap_or_else(|| "ONLINE".to_string());
+            set_coop_status_text(format!("ROOM {label} ({count}P)"));
+        }
     } else if let CoopMode::Client(ref client) = coop.mode {
         let count = client
             .snapshot
             .as_ref()
             .map_or(1, |s| s.peers.len().max(1));
-        set_coop_status_text(format!("CO-OP ({count}P)"));
+        if matches!(client.conn, Conn::Relay(_)) {
+            let label = crate::online_coop::online_room_code()
+                .unwrap_or_else(|| "ONLINE".to_string());
+            set_coop_status_text(format!("ONLINE {label} ({count}P)"));
+        } else {
+            set_coop_status_text(format!("CO-OP ({count}P)"));
+        }
     }
     coop.poll();
     if keys.is_some_and(|k| k.just_pressed(KeyCode::F6)) {

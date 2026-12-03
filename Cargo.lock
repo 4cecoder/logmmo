@@ -2038,7 +2038,7 @@ checksum = "72f5acc6cb2ba439de613abc23857ec3d78374d8ed5ac84e9d11336e87da8649"
 
 [[package]]
 name = "buus-android-jni"
-version = "0.1.0-alpha.12"
+version = "0.1.0-alpha.14"
 dependencies = [
  "bevy",
  "buus-formats",
@@ -2048,7 +2048,7 @@ dependencies = [
 
 [[package]]
 name = "buus-formats"
-version = "0.1.0-alpha.12"
+version = "0.1.0-alpha.14"
 dependencies = [
  "serde",
  "serde_json",
@@ -2056,18 +2056,19 @@ dependencies = [
 
 [[package]]
 name = "buus-fury-pc"
-version = "0.1.0-alpha.12"
+version = "0.1.0-alpha.14"
 dependencies = [
  "bevy",
  "buus-formats",
  "logmmo-discord",
+ "logmmo-online",
  "serde",
  "serde_json",
 ]
 
 [[package]]
 name = "buus-tools"
-version = "0.1.0-alpha.12"
+version = "0.1.0-alpha.14"
 dependencies = [
  "buus-formats",
  "serde_json",
@@ -3574,7 +3575,7 @@ checksum = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6"
 
 [[package]]
 name = "logmmo-discord"
-version = "0.1.0-alpha.12"
+version = "0.1.0-alpha.14"
 dependencies = [
  "serde",
  "serde_json",
@@ -3582,7 +3583,7 @@ dependencies = [
 
 [[package]]
 name = "logmmo-online"
-version = "0.1.0-alpha.12"
+version = "0.1.0-alpha.14"
 dependencies = [
  "logmmo-discord",
  "serde",
@@ -3592,7 +3593,7 @@ dependencies = [
 
 [[package]]
 name = "logmmo-wasm"
-version = "0.1.0-alpha.12"
+version = "0.1.0-alpha.14"
 dependencies = [
  "buus-formats",
 ]
